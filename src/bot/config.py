@@ -62,6 +62,11 @@ class GateConfig(BaseModel):
     # Reject configurations whose reward/risk is degenerate: a huge stop-loss
     # with a tiny take-profit inflates win rate without improving expectancy.
     min_reward_risk: float = 0.5
+    # Fraction of equity risked per 1R, used to express Monte Carlo drawdowns in
+    # realistic portfolio terms instead of assuming full-notional betting.
+    risk_per_trade: float = 0.01
+    # Multiple-testing control: probability the result beats selection noise.
+    min_deflated_sharpe: float = 0.95
 
 
 class NotificationConfig(BaseModel):

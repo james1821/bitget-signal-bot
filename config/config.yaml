@@ -49,6 +49,12 @@ gate:
   require_parameter_robustness: true
   # Reject degenerate reward/risk that inflates win rate without edge.
   min_reward_risk: 0.5
+  # Fraction of equity risked per 1R (Monte Carlo drawdowns are expressed in
+  # portfolio terms using this, rather than assuming full-notional betting).
+  risk_per_trade: 0.01
+  # Multiple-testing control: required probability that the result beats what
+  # searching the same number of configurations would produce by chance.
+  min_deflated_sharpe: 0.95
 
 notification:
   cooldown_minutes: 240
