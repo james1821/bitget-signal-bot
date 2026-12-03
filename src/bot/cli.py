@@ -7,11 +7,15 @@ import sys
 from pathlib import Path
 from typing import Annotated
 
+import pandas as pd
 import typer
 from rich.console import Console
 from rich.table import Table
 
 from bot import __version__
+from bot.backtest.costs import Costs
+from bot.backtest.data import DataNotFoundError, is_perp, load_frame
+from bot.backtest.runner import results_table, run_many
 from bot.config import load_config
 from bot.data import storage
 from bot.data.client import BitgetClient
@@ -30,6 +34,7 @@ from bot.data.symbols import (
     filter_instruments,
 )
 from bot.data.sync import sync_symbol
+from bot.strategies import all_candidates
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help=__doc__)
 data_app = typer.Typer(no_args_is_help=True, help="Download and inspect OHLCV data.")
@@ -47,10 +52,13 @@ logger = logging.getLogger(__name__)
 
 def _setup_logging(verbose: bool = False) -> None:
     logging.basicConfig(
-        level=logging.DEBUG if verbose else logging.INFO,
+        level=logging.DEBUG if verbose else logging.WARNING,
         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
+    # httpx logs every request at INFO, which PowerShell renders as a red error
+    # block and buries the actual output. Only show it when explicitly verbose.
+    logging.getLogger("httpx").setLevel(logging.DEBUG if verbose else logging.WARNING)
 
 
 def _parse_markets(values: list[str]) -> list[Market]:
@@ -306,6 +314,111 @@ def data_report(
         output.parent.mkdir(parents=True, exist_ok=True)
         table.to_csv(output, index=False)
         console.print(f"Wrote {output}")
+
+
+@app.command()
+def backtest(
+    symbol: Annotated[str, typer.Option("--symbol", "-s", help="e.g. BTCUSDT")],
+    market: Annotated[str, typer.Option("--market", "-m", help="SPOT or USDT-FUTURES")] = "SPOT",
+    timeframe: Annotated[str, typer.Option("--timeframe", "-t")] = "1D",
+    strategy: Annotated[
+        list[str] | None,
+        typer.Option("--strategy", help="Limit to these strategies. Default: all."),
+    ] = None,
+    top: Annotated[int, typer.Option("--top", help="Rows to show, ranked by expectancy.")] = 20,
+    min_trades: Annotated[
+        int, typer.Option("--min-trades", help="Hide configurations with fewer trades.")
+    ] = 0,
+    output: Annotated[
+        Path | None, typer.Option("--output", "-o", help="Write the full table to CSV.")
+    ] = None,
+    config_path: Annotated[Path, typer.Option("--config")] = Path("config/config.yaml"),
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Run every strategy configuration on one symbol and print a metrics table.
+
+    This is an in-sample sweep: it is for exploration only. Phase 3
+    (`bot validate`) is what produces the out-of-sample record the gate uses.
+    """
+    _setup_logging(verbose)
+    cfg = load_config(config_path)
+
+    try:
+        frame = load_frame(cfg.data.root, market, symbol, timeframe)
+    except DataNotFoundError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    candidates = all_candidates(strategy)
+    costs = Costs(
+        taker_fee_bps=cfg.costs.taker_fee_bps,
+        maker_fee_bps=cfg.costs.maker_fee_bps,
+        use_maker_fee=cfg.costs.use_maker_fee,
+        slippage_bps=cfg.costs.slippage_bps,
+        funding_enabled=cfg.costs.funding_enabled,
+    )
+
+    console.print(
+        f"[bold]{market}/{symbol} {timeframe}[/bold]: {len(frame)} bars, "
+        f"{len(candidates)} configurations, costs "
+        f"{costs.fee_rate * 10_000:.1f}bp fee + {costs.slippage_bps:.1f}bp slippage"
+        f"{' + funding' if costs.funding_enabled and is_perp(market) else ''}"
+    )
+
+    results = run_many(frame, candidates, interval=timeframe, costs=costs, perp=is_perp(market))
+    if not results:
+        console.print("[yellow]No configuration produced a backtestable series.[/yellow]")
+        raise typer.Exit(code=1)
+
+    table_df = results_table(results)
+    if output is not None:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        table_df.to_csv(output, index=False)
+        console.print(f"Wrote full table ({len(table_df)} rows) to {output}")
+
+    shown = table_df[table_df["trades"] >= min_trades]
+    shown = shown.sort_values("expectancy_r", ascending=False).head(top)
+
+    view = Table(title=f"In-sample results: {market}/{symbol} {timeframe}", header_style="bold")
+    columns = (
+        ("strategy", "strategy", "left"),
+        ("p_fast", "fast", "right"),
+        ("p_slow", "slow", "right"),
+        ("p_channel", "chan", "right"),
+        ("p_n", "n", "right"),
+        ("stop_atr", "SL", "right"),
+        ("tp_atr", "TP", "right"),
+        ("trades", "trades", "right"),
+        ("win_rate", "win%", "right"),
+        ("profit_factor", "PF", "right"),
+        ("expectancy_r", "exp_R", "right"),
+        ("max_dd_pct", "maxDD%", "right"),
+        ("sharpe", "sharpe", "right"),
+        ("long", "L", "right"),
+        ("short", "S", "right"),
+    )
+    for _source, header, justify in columns:
+        view.add_column(header, justify=justify)
+
+    def cell(row, column: str) -> str:
+        if column not in row or pd.isna(row[column]):
+            return "-"
+        value = row[column]
+        if column == "win_rate":
+            return f"{float(value) * 100:.1f}"
+        if column in {"profit_factor", "expectancy_r", "max_dd_pct", "sharpe"}:
+            return f"{float(value):.2f}"
+        if column in {"p_fast", "p_slow", "p_channel", "p_n", "stop_atr", "tp_atr"}:
+            return f"{float(value):g}"
+        return str(value)
+
+    for _, row in shown.iterrows():
+        view.add_row(*[cell(row, source) for source, _header, _justify in columns])
+    console.print(view)
+    console.print(
+        "[dim]In-sample only: these numbers are not evidence of an edge. "
+        "Run `bot validate` for the out-of-sample record.[/dim]"
+    )
 
 
 def _instruments_from_disk(root: Path) -> list[tuple[str, str]]:
