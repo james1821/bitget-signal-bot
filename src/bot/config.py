@@ -1,0 +1,104 @@
+"""Typed configuration loaded from YAML, with secrets kept in the environment.
+
+All tunable thresholds live in config/config.yaml so that the statistical gate
+is auditable and reproducible. Secrets never appear in YAML.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import yaml
+from pydantic import BaseModel, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from bot.data.symbols import AssetClass, Market
+
+
+class DataConfig(BaseModel):
+    root: Path = Path("data/ohlcv")
+    timeframes: list[str] = Field(default_factory=lambda: ["1D", "4H"])
+    markets: list[Market] = Field(default_factory=lambda: [Market.SPOT, Market.USDT_FUTURES])
+    asset_classes: list[AssetClass] = Field(
+        default_factory=lambda: [AssetClass.CRYPTO, AssetClass.TOKENISED_STOCK]
+    )
+    quotes: list[str] = Field(default_factory=lambda: ["USDT"])
+    backfill_days: int | None = None
+    max_per_second: float = 8.0
+    max_pages: int = 400
+    outlier_sigma: float = 12.0
+
+
+class CostsConfig(BaseModel):
+    """Conservative defaults. Costs are always on; there is no "frictionless" mode."""
+
+    taker_fee_bps: float = 6.0
+    maker_fee_bps: float = 2.0
+    # Conservative: fills are assumed to cross the spread rather than earn a rebate.
+    use_maker_fee: bool = False
+    slippage_bps: float = 5.0
+    funding_enabled: bool = True
+    funding_lookback_days: int = 90
+
+
+class ValidationConfig(BaseModel):
+    train_bars: int = 1000
+    test_bars: int = 250
+    step_bars: int = 250
+    min_os_trades: int = 100
+    monte_carlo_runs: int = 1000
+    random_seed: int = 42
+
+
+class GateConfig(BaseModel):
+    min_os_trades: int = 100
+    min_wilson_lower: float = 0.70
+    min_profit_factor: float = 1.30
+    min_expectancy_r: float = 0.0
+    max_drawdown_pct: float = 25.0
+    min_regimes_positive: int = 2
+    min_history_days: int = 730
+    require_parameter_robustness: bool = True
+    # Reject configurations whose reward/risk is degenerate: a huge stop-loss
+    # with a tiny take-profit inflates win rate without improving expectancy.
+    min_reward_risk: float = 0.5
+
+
+class NotificationConfig(BaseModel):
+    cooldown_minutes: int = 240
+    dry_run: bool = True
+
+
+class AppConfig(BaseModel):
+    data: DataConfig = Field(default_factory=DataConfig)
+    costs: CostsConfig = Field(default_factory=CostsConfig)
+    validation: ValidationConfig = Field(default_factory=ValidationConfig)
+    gate: GateConfig = Field(default_factory=GateConfig)
+    notification: NotificationConfig = Field(default_factory=NotificationConfig)
+
+
+class Secrets(BaseSettings):
+    """Environment-only settings. Never logged, never written to YAML."""
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+    bitget_base_url: str = "https://api.bitget.com"
+
+    def masked(self) -> dict[str, str]:
+        def hide(value: str) -> str:
+            return "<unset>" if not value else "*" * 8
+
+        return {
+            "telegram_bot_token": hide(self.telegram_bot_token),
+            "bitget_base_url": self.bitget_base_url,
+        }
+
+
+def load_config(path: Path | str = "config/config.yaml") -> AppConfig:
+    path = Path(path)
+    if not path.exists():
+        return AppConfig()
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return AppConfig.model_validate(raw)

@@ -1,0 +1,55 @@
+# bitget-signal-bot configuration.
+# Secrets (Telegram token, chat id) belong in .env, never here.
+
+data:
+  root: data/ohlcv
+  # Bitget labels: 1m 3m 5m 15m 30m 1H 4H 6H 12H 1D
+  # Casing matters to the API ("4h" is rejected with 400); values here are
+  # normalised anyway, but canonical casing keeps the file self-documenting.
+  timeframes: ["1D", "4H"]
+  markets: ["SPOT", "USDT-FUTURES"]
+  asset_classes: ["crypto", "tokenised_stock"]
+  quotes: ["USDT"]
+  # null = backfill as deep as the API allows (bounded by symbol launch date)
+  backfill_days: null
+  max_per_second: 8.0
+  # history-candles returns only 100 rows/page. 8 years of 4H is ~176 pages,
+  # so this budget must exceed that or the backfill is silently truncated.
+  # The walk stops early at the true beginning of history, so a high value is cheap.
+  max_pages: 400
+  outlier_sigma: 12.0
+
+costs:
+  # Conservative defaults. Costs are always applied; there is no frictionless mode.
+  taker_fee_bps: 6.0
+  maker_fee_bps: 2.0
+  use_maker_fee: false
+  slippage_bps: 5.0
+  funding_enabled: true
+  # Bitget only exposes the last 90 days of funding settlements.
+  funding_lookback_days: 90
+
+validation:
+  train_bars: 1000
+  test_bars: 250
+  step_bars: 250
+  min_os_trades: 100
+  monte_carlo_runs: 1000
+  random_seed: 42
+
+gate:
+  min_os_trades: 100
+  # Lower bound of the 95% Wilson interval on win rate.
+  min_wilson_lower: 0.70
+  min_profit_factor: 1.30
+  min_expectancy_r: 0.0
+  max_drawdown_pct: 25.0
+  min_regimes_positive: 2
+  min_history_days: 730
+  require_parameter_robustness: true
+  # Reject degenerate reward/risk that inflates win rate without edge.
+  min_reward_risk: 0.5
+
+notification:
+  cooldown_minutes: 240
+  dry_run: true
