@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import sys
+import time
+from datetime import timedelta
 from pathlib import Path
 from typing import Annotated
 
@@ -16,9 +18,10 @@ from bot import __version__
 from bot.backtest.costs import Costs
 from bot.backtest.data import DataNotFoundError, is_perp, load_frame
 from bot.backtest.runner import results_table, run_many
-from bot.config import load_config
+from bot.config import Secrets, load_config
 from bot.data import storage
 from bot.data.client import BitgetClient
+from bot.data.intervals import interval_ms
 from bot.data.quality import (
     COVERAGE_COLUMNS,
     MIN_BARS_FOR_VALIDATION,
@@ -34,10 +37,18 @@ from bot.data.symbols import (
     filter_instruments,
 )
 from bot.data.sync import sync_symbol
+from bot.gate.gate import GateThresholds, evaluate_gate
+from bot.gate.registry import Registry
+from bot.notify.commands import poll_once
+from bot.notify.telegram import TelegramClient
+from bot.signals.dispatch import dispatch
+from bot.signals.scanner import replay, scan_once
 from bot.strategies import all_candidates
 from bot.validation.pipeline import validate as run_validation
 from bot.validation.report import write_report
 from bot.validation.walkforward import WalkForwardConfig
+
+REGISTRY_PATH = Path("data/registry.sqlite")
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help=__doc__)
 data_app = typer.Typer(no_args_is_help=True, help="Download and inspect OHLCV data.")
@@ -462,7 +473,7 @@ def validate(
         train_bars=train_bars or cfg.validation.train_bars,
         test_bars=test_bars or cfg.validation.test_bars,
         step_bars=step_bars or cfg.validation.step_bars,
-        min_train_trades=cfg.validation.min_os_trades,
+        min_train_trades=cfg.validation.min_train_trades,
     )
     if len(frame) < wf.train_bars + wf.test_bars:
         console.print(
@@ -519,6 +530,382 @@ def validate(
         f"{report.oos.trials} configurations were tried; the Deflated Sharpe ratio "
         f"({report.dsr:.3f}) already accounts for that."
     )
+
+
+@app.command()
+def gate(
+    symbol: Annotated[str, typer.Option("--symbol", "-s", help="e.g. BTCUSDT")],
+    market: Annotated[str, typer.Option("--market", "-m", help="SPOT or USDT-FUTURES")] = "SPOT",
+    timeframe: Annotated[str, typer.Option("--timeframe", "-t")] = "1D",
+    strategy: Annotated[
+        list[str] | None, typer.Option("--strategy", help="Limit to these strategies.")
+    ] = None,
+    register: Annotated[
+        bool, typer.Option("--register", help="Persist the decision to the SQLite registry.")
+    ] = False,
+    validity_days: Annotated[
+        int | None, typer.Option("--validity-days", help="How long an approval stays live.")
+    ] = None,
+    train_bars: Annotated[int | None, typer.Option("--train-bars")] = None,
+    test_bars: Annotated[int | None, typer.Option("--test-bars")] = None,
+    step_bars: Annotated[int | None, typer.Option("--step-bars")] = None,
+    config_path: Annotated[Path, typer.Option("--config")] = Path("config/config.yaml"),
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Validate, then apply the strict statistical gate. Every criterion must pass.
+
+    Expect this to refuse. A gate that approves often is not strict, it is
+    decorative. Every refusal lists exactly which criteria failed and by how much.
+    """
+    _setup_logging(verbose)
+    cfg = load_config(config_path)
+
+    try:
+        frame = load_frame(cfg.data.root, market, symbol, timeframe)
+    except DataNotFoundError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    wf = WalkForwardConfig(
+        train_bars=train_bars or cfg.validation.train_bars,
+        test_bars=test_bars or cfg.validation.test_bars,
+        step_bars=step_bars or cfg.validation.step_bars,
+        min_train_trades=cfg.validation.min_train_trades,
+    )
+    if len(frame) < wf.train_bars + wf.test_bars:
+        console.print(
+            f"[red]Not enough history[/red]: {len(frame)} bars needs at least "
+            f"{wf.train_bars + wf.test_bars}. Sync more or lower the windows."
+        )
+        raise typer.Exit(code=1)
+
+    costs = Costs(
+        taker_fee_bps=cfg.costs.taker_fee_bps,
+        maker_fee_bps=cfg.costs.maker_fee_bps,
+        use_maker_fee=cfg.costs.use_maker_fee,
+        slippage_bps=cfg.costs.slippage_bps,
+        funding_enabled=cfg.costs.funding_enabled,
+    )
+    thresholds = GateThresholds(
+        min_os_trades=cfg.gate.min_os_trades,
+        min_wilson_lower=cfg.gate.min_wilson_lower,
+        min_profit_factor=cfg.gate.min_profit_factor,
+        min_expectancy_r=cfg.gate.min_expectancy_r,
+        max_drawdown_pct=cfg.gate.max_drawdown_pct,
+        min_regimes_positive=cfg.gate.min_regimes_positive,
+        min_history_days=cfg.gate.min_history_days,
+        require_parameter_robustness=cfg.gate.require_parameter_robustness,
+        min_reward_risk=cfg.gate.min_reward_risk,
+        min_deflated_sharpe=cfg.gate.min_deflated_sharpe,
+        low_confidence_history_days=cfg.gate.min_history_days,
+    )
+
+    console.print(f"[bold]Gating[/bold] {market}/{symbol} {timeframe}: {len(frame)} bars")
+    report = run_validation(
+        frame,
+        market=market,
+        symbol=symbol,
+        interval=timeframe,
+        strategy_names=strategy,
+        costs=costs,
+        wf=wf,
+        monte_carlo_runs=cfg.validation.monte_carlo_runs,
+        seed=cfg.validation.random_seed,
+        max_drawdown_pct=cfg.gate.max_drawdown_pct,
+        risk_per_trade=cfg.gate.risk_per_trade,
+    )
+
+    span_ms = int(frame["ts"].max()) - int(frame["ts"].min())
+    history_days = span_ms / 86_400_000
+    decision = evaluate_gate(report, thresholds, history_days=history_days)
+
+    view = Table(title=f"Gate decision: {decision.verdict.value.upper()}", header_style="bold")
+    view.add_column("criterion", style="cyan")
+    view.add_column("result", justify="center")
+    view.add_column("observed", justify="right")
+    view.add_column("required", justify="right")
+    view.add_column("note", style="dim")
+    for criterion in decision.criteria:
+        mark = "[green]PASS[/green]" if criterion.passed else "[red]FAIL[/red]"
+        observed = criterion.observed
+        if isinstance(observed, float):
+            observed = f"{observed:.4g}"
+        view.add_row(criterion.name, mark, str(observed), str(criterion.required), criterion.detail)
+    console.print(view)
+
+    for note in decision.notes:
+        console.print(f"[yellow]note:[/yellow] {note}")
+
+    if decision.approved:
+        console.print(
+            "[bold green]APPROVED[/bold green] — every criterion passed. This is a "
+            "historical out-of-sample estimate, not a guarantee."
+        )
+    else:
+        console.print(f"[bold red]REFUSED[/bold red] — {decision.reason_summary()}")
+
+    if register:
+        if not strategy or len(strategy) != 1:
+            console.print(
+                "[red]--register requires exactly one --strategy so the registry row is "
+                "unambiguous.[/red]"
+            )
+            raise typer.Exit(code=1)
+        chosen = next(
+            (f.chosen_candidate for f in reversed(report.oos.folds) if f.chosen_candidate), None
+        )
+        if chosen is None:
+            console.print("[red]No configuration was chosen; nothing to register.[/red]")
+            raise typer.Exit(code=1)
+        registry = Registry(url=f"sqlite:///{REGISTRY_PATH}")
+        validity = (
+            timedelta(days=validity_days) if validity_days is not None else timedelta(days=14)
+        )
+        row = registry.register(
+            report,
+            decision,
+            strategy=chosen.strategy.name,
+            params=dict(chosen.strategy.params),
+            stop_atr=chosen.risk.stop_atr,
+            take_profit_atr=chosen.risk.take_profit_atr,
+            max_holding_bars=chosen.risk.max_holding_bars,
+            atr_n=chosen.risk.atr_n,
+            history_days=history_days,
+            validity=validity,
+        )
+        console.print(
+            f"Registry: {row.fingerprint} -> {row.status} (valid until {row.valid_until:%Y-%m-%d})"
+        )
+
+
+@app.command("registry")
+def registry_cmd(
+    expire: Annotated[
+        bool, typer.Option("--expire", help="Mark lapsed approvals expired.")
+    ] = False,
+    limit: Annotated[int, typer.Option("--limit")] = 25,
+) -> None:
+    """Show the validated-strategy registry, and optionally expire stale rows."""
+    registry = Registry(url=f"sqlite:///{REGISTRY_PATH}")
+    if expire:
+        changed = registry.expire_stale()
+        console.print(f"Expired {changed} stale row(s).")
+
+    rows = registry.all_strategies(limit=limit)
+    if not rows:
+        console.print(
+            "[yellow]Registry is empty.[/yellow] Approvals only appear after a gate run "
+            "passes every criterion."
+        )
+        return
+
+    view = Table(title="Validated strategies", header_style="bold")
+    for header, justify in (
+        ("market", "left"),
+        ("symbol", "left"),
+        ("tf", "left"),
+        ("strategy", "left"),
+        ("status", "left"),
+        ("live", "center"),
+        ("trades", "right"),
+        ("win%", "right"),
+        ("exp_R", "right"),
+        ("PF", "right"),
+        ("DSR", "right"),
+        ("valid until", "left"),
+    ):
+        view.add_column(header, justify=justify)
+
+    for row in rows:
+        view.add_row(
+            row.market,
+            row.symbol,
+            row.timeframe,
+            row.strategy,
+            row.status,
+            "yes" if row.is_live else "no",
+            str(row.os_trades),
+            f"{row.win_rate * 100:.1f}",
+            f"{row.expectancy_r:+.3f}",
+            f"{row.profit_factor:.2f}",
+            f"{row.deflated_sharpe:.3f}",
+            row.valid_until.strftime("%Y-%m-%d"),
+        )
+    console.print(view)
+
+
+@app.command()
+def scan(
+    replay_mode: Annotated[
+        bool,
+        typer.Option(
+            "--replay", help="Replay stored history through the scanner instead of scanning now."
+        ),
+    ] = False,
+    last_bars: Annotated[
+        int, typer.Option("--last-bars", help="Bars of history to replay through.")
+    ] = 500,
+    dry_run: Annotated[
+        bool | None,
+        typer.Option("--dry-run/--live", help="Override the configured dry_run setting."),
+    ] = None,
+    config_path: Annotated[Path, typer.Option("--config")] = Path("config/config.yaml"),
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Scan for setups using only registry-approved strategies.
+
+    `--replay` runs the identical decision function over stored history, which is
+    how the dry-run guarantee is demonstrated: a replay cannot disagree with a
+    live run because there is only one implementation.
+    """
+    _setup_logging(verbose)
+    cfg = load_config(config_path)
+    secrets = Secrets()
+
+    registry = Registry(url=f"sqlite:///{REGISTRY_PATH}")
+    expired = registry.expire_stale()
+    if expired:
+        console.print(f"[yellow]Expired {expired} stale approval(s) before scanning.[/yellow]")
+
+    live = registry.live_strategies()
+    if not live:
+        console.print(
+            "[yellow]No live strategies in the registry.[/yellow]\n"
+            "The gate has not approved anything yet, which is expected behaviour. "
+            "Run `bot gate --symbol X --strategy Y --register` and expect it to refuse "
+            "unless a strategy genuinely clears every criterion."
+        )
+        raise typer.Exit(code=0)
+
+    configured_dry_run = cfg.notification.dry_run if dry_run is None else dry_run
+    telegram_client = TelegramClient(
+        token=secrets.telegram_bot_token, chat_id=secrets.telegram_chat_id
+    )
+    cooldown = timedelta(minutes=cfg.notification.cooldown_minutes)
+
+    console.print(
+        f"[bold]{'Replaying' if replay_mode else 'Scanning'}[/bold] "
+        f"{len(live)} live strateg{'y' if len(live) == 1 else 'ies'}"
+        f"{' [DRY RUN]' if configured_dry_run else ''}"
+    )
+
+    total_sent = total_suppressed = total_failed = 0
+
+    for strategy in live:
+        try:
+            frame = load_frame(cfg.data.root, strategy.market, strategy.symbol, strategy.timeframe)
+        except DataNotFoundError as exc:
+            console.print(f"[dim]skip[/dim] {strategy.fingerprint}: {exc}")
+            continue
+
+        bar_ms = interval_ms(strategy.timeframe)
+
+        if replay_mode:
+            window = frame.iloc[-last_bars:] if len(frame) > last_bars else frame
+            setups = replay(
+                window.reset_index(drop=True),
+                strategy,
+                interval_ms=bar_ms,
+                cooldown=cooldown,
+            )
+        else:
+            now_ms = int(frame["ts"].max()) + bar_ms
+            outcome = scan_once(
+                frame,
+                registry,
+                now_ms=now_ms,
+                interval_ms=bar_ms,
+                cooldown=cooldown,
+                live_only=True,
+            )
+            setups = outcome.setups
+
+        result = dispatch(
+            registry,
+            setups,
+            telegram=telegram_client,
+            dry_run=configured_dry_run,
+            cooldown=cooldown,
+        )
+        total_sent += result.sent_count
+        total_suppressed += len(result.suppressed)
+        total_failed += len(result.failed)
+
+        for setup in result.sent:
+            console.print(
+                f"[green]alert[/green] {setup.side_label.upper()} {setup.strategy.symbol} "
+                f"{setup.strategy.timeframe} {setup.strategy.strategy} "
+                f"entry {setup.reference_price:,.8g} "
+                f"SL {setup.stop_price:,.8g} TP {setup.target_price:,.8g}"
+            )
+        for reason, detail in result.failed:
+            console.print(f"[red]failed[/red] {detail}: {reason}")
+
+    console.print(
+        f"\n{total_sent} signal(s), {total_suppressed} suppressed (dedupe/cooldown), "
+        f"{total_failed} failed. Historical estimates, not guarantees."
+    )
+
+
+@app.command("signals")
+def signals_cmd(
+    limit: Annotated[int, typer.Option("--limit")] = 20,
+) -> None:
+    """Show the signal log."""
+    registry = Registry(url=f"sqlite:///{REGISTRY_PATH}")
+    rows = registry.recent_signals(limit=limit)
+    if not rows:
+        console.print("No signals logged yet.")
+        return
+
+    view = Table(title="Signal log", header_style="bold")
+    for header in ("sent", "symbol", "tf", "side", "entry", "stop", "target", "dry", "outcome"):
+        view.add_column(header)
+    for row in rows:
+        view.add_row(
+            row.sent_at.strftime("%Y-%m-%d %H:%M"),
+            row.symbol,
+            row.timeframe,
+            row.side,
+            f"{row.entry_price:,.8g}",
+            f"{row.stop_price:,.8g}",
+            f"{row.target_price:,.8g}",
+            "yes" if row.dry_run else "no",
+            row.outcome,
+        )
+    console.print(view)
+
+
+@app.command("telegram-listen")
+def telegram_listen(
+    once: Annotated[bool, typer.Option("--once", help="Process one batch then exit.")] = False,
+    config_path: Annotated[Path, typer.Option("--config")] = Path("config/config.yaml"),
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Poll Telegram for /status and /signals commands."""
+    _setup_logging(verbose)
+    cfg = load_config(config_path)
+    secrets = Secrets()
+    client = TelegramClient(token=secrets.telegram_bot_token, chat_id=secrets.telegram_chat_id)
+    if not client.enabled:
+        console.print(
+            "[red]Telegram is not configured.[/red] Set TELEGRAM_BOT_TOKEN and "
+            "TELEGRAM_CHAT_ID in .env."
+        )
+        raise typer.Exit(code=1)
+
+    registry = Registry(url=f"sqlite:///{REGISTRY_PATH}")
+    console.print(f"Listening on {client.mask()} (Ctrl+C to stop)")
+
+    offset: int | None = None
+    try:
+        while True:
+            offset = poll_once(registry, client, offset=offset, dry_run=cfg.notification.dry_run)
+            if once:
+                break
+            time.sleep(2)
+    except KeyboardInterrupt:
+        console.print("stopped")
 
 
 def _instruments_from_disk(root: Path) -> list[tuple[str, str]]:
