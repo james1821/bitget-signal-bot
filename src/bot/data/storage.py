@@ -28,7 +28,9 @@ def bars_to_frame(rows: list[list[str]]) -> pd.DataFrame:
     may carry a 7th/8th column, which is ignored.
     """
     if not rows:
-        return pd.DataFrame({c: pd.Series(dtype="int64" if c == "ts" else "float64") for c in COLUMNS})
+        return pd.DataFrame(
+            {c: pd.Series(dtype="int64" if c == "ts" else "float64") for c in COLUMNS}
+        )
 
     frame = pd.DataFrame([r[:7] for r in rows], columns=COLUMNS)
     frame["ts"] = pd.to_numeric(frame["ts"], errors="coerce").astype("int64")

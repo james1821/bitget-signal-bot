@@ -171,9 +171,7 @@ class BitgetClient:
 
             if resp.status_code >= 400:
                 if payload is not None and "code" in payload:
-                    raise BitgetAPIError(
-                        str(payload["code"]), str(payload.get("msg", "")), path
-                    )
+                    raise BitgetAPIError(str(payload["code"]), str(payload.get("msg", "")), path)
                 raise BitgetAPIError(str(resp.status_code), resp.reason_phrase, path)
 
             if not resp.is_success:
@@ -189,7 +187,9 @@ class BitgetClient:
             if code != SUCCESS_CODE:
                 raise BitgetAPIError(code, str(payload.get("msg", "")), path)
             return payload.get("data")
-        raise RuntimeError(f"GET {path} failed after {self._max_retries + 1} attempts") from last_exc
+        raise RuntimeError(
+            f"GET {path} failed after {self._max_retries + 1} attempts"
+        ) from last_exc
 
     # -- metadata -----------------------------------------------------------
 

@@ -42,16 +42,16 @@ DAY_MS = 86_400_000
 
 class SyncResult:
     __slots__ = (
-        "market",
-        "symbol",
+        "first_ms",
         "interval",
-        "rows_before",
+        "last_ms",
+        "market",
+        "pages",
         "rows_added",
         "rows_after",
-        "first_ms",
-        "last_ms",
+        "rows_before",
         "skipped_reason",
-        "pages",
+        "symbol",
         "truncated",
     )
 
@@ -284,10 +284,14 @@ def sync_symbol(
     result.first_ms = int(merged["ts"].min()) if not merged.empty else None
     result.last_ms = int(merged["ts"].max()) if not merged.empty else None
 
-    if existing is not None and len(existing) == len(merged):
-        if existing.reset_index(drop=True).equals(merged.reset_index(drop=True)):
-            result.rows_after = result.rows_before
-            return result
+    unchanged = (
+        existing is not None
+        and len(existing) == len(merged)
+        and existing.reset_index(drop=True).equals(merged.reset_index(drop=True))
+    )
+    if unchanged:
+        result.rows_after = result.rows_before
+        return result
 
     storage.write_frame(path, merged)
     result.rows_after = len(merged)

@@ -12,6 +12,9 @@ venv/
 .ruff_cache/
 .mypy_cache/
 
+# Local assistant/tooling state
+.commandcode/
+
 # Secrets
 .env
 

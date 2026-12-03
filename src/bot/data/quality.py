@@ -188,8 +188,8 @@ def _check_gaps(
     gap_starts: list[int] = []
     ts_values = ts.to_numpy()
     for pos in positions:
-        step = int(steps.iloc[pos])
-        bars_missing = int(round(step / unit)) - 1
+        step = steps.iloc[pos]
+        bars_missing = round(step / unit) - 1
         if bars_missing > 0:
             missing += bars_missing
             # index pos corresponds to the bar before the hole (diff shifts by 1)
@@ -234,6 +234,5 @@ def coverage_view(reports: list[QualityReport]) -> list[list[str]]:
     if table.empty:
         return []
     return [
-        [str(row[source]) for source, _header in COVERAGE_COLUMNS]
-        for _, row in table.iterrows()
+        [str(row[source]) for source, _header in COVERAGE_COLUMNS] for _, row in table.iterrows()
     ]

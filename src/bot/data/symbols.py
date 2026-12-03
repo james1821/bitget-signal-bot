@@ -14,11 +14,11 @@ Classification uses only documented instrument fields:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 
-class Market(str, Enum):
+class Market(StrEnum):
     SPOT = "SPOT"
     USDT_FUTURES = "USDT-FUTURES"
     COIN_FUTURES = "COIN-FUTURES"
@@ -29,7 +29,7 @@ class Market(str, Enum):
         return self is not Market.SPOT
 
 
-class AssetClass(str, Enum):
+class AssetClass(StrEnum):
     CRYPTO = "crypto"
     TOKENISED_STOCK = "tokenised_stock"
     ETF = "etf"
