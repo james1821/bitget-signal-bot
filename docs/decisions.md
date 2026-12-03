@@ -159,3 +159,151 @@ and raised as `BitgetAPIError(code, msg)`.
 - **Early 2018 spot data is sparse** (e.g. 14 bars returned for a 43-bar window).
   This appears to be genuine exchange-side sparsity, not a fetch bug, and the
   data-quality report surfaces it.
+
+---
+
+## D13. Hand-written backtest engine instead of vectorbt or backtesting.py
+
+**Date:** 2026-12-03
+**Decision:** Implement a deterministic single-position engine rather than adopt a
+library.
+
+Three reasons, in order of importance:
+
+1. **Funding.** Perpetual backtests must accrue funding per settlement. Neither
+   library does this, and bolting it on afterwards is more work than the engine.
+2. **Intrabar precedence.** Whether a bar containing both the stop and the target
+   is a win or a loss decides whether an equity curve is plausible or fantasy.
+   Here it is an explicit, configurable, tested rule (`stop_first` by default).
+3. **Structural no-look-ahead.** A signal from bar *t* can only ever fill at bar
+   *t+1*'s open, so even a buggy strategy cannot trade on itself.
+
+vectorbt also pulls ~40 transitive dependencies including numba; that is a large
+supply-chain surface for something the project needs to audit.
+
+## D14. Fixed-fractional R sizing for Monte Carlo and OOS equity
+
+**Date:** 2026-12-03
+**Decision:** Compound R-multiples at a configurable `risk_per_trade` (default 1%).
+
+This fixed a real reporting bug. The first implementation compounded raw price
+returns, which implicitly assumes the entire account is committed to every trade.
+It reported **101.7% drawdown and a 100% ruin probability** for a strategy whose
+actual path drawdown was ~6%. That is not a market fact, it is a sizing artifact,
+and shipping it would have made the gate's drawdown criterion meaningless.
+
+Fixed-fractional risk is also how a signal service would realistically be
+followed, and it makes drawdown directly comparable to a percent-based limit.
+
+## D15. Win rate and profit factor are judged on confidence bounds
+
+**Date:** 2026-12-03
+**Decision:** Wilson lower bound for win rate; bootstrap lower bound for PF.
+
+The gate's headline case is deliberately unflattering: a strategy winning **70 of
+100 trades** has a Wilson 95% interval of **60.4%-78.1%**, so it is *refused* by a
+0.70 lower-bound requirement. That is the whole point. Quoting "70% win rate"
+would be true and misleading; the honest statement is "somewhere around 60-78%".
+
+Wilson is used rather than the normal approximation because it cannot produce a
+negative lower bound at the sample sizes this gate operates at.
+
+## D16. Deflated Sharpe takes per-trade Sharpe, not annualised
+
+**Date:** 2026-12-03
+**Decision:** DSR consumes the Sharpe of the trade sequence at trade frequency.
+
+Getting this wrong inverts the correction. An annualised Sharpe of 1.5 over 500
+observations deflates to a probability of 1.0 for *any* number of trials, silently
+disabling the multiple-testing control entirely — which is what the first
+implementation did. A per-trade Sharpe of 0.15 over 500 trades is already strong,
+and it correctly deflates as trials increase (verified by test).
+
+The true number of trials is recorded per fold. Under-reporting it is the easiest
+way to manufacture a fake edge.
+
+## D17. Train selection and OOS significance are different thresholds
+
+**Date:** 2026-12-03
+**Decision:** `min_train_trades` (10) is separate from `min_os_trades` (100).
+
+Found by running it: reusing the OOS threshold for train selection meant a single
+strategy could not select anything inside a 1000-bar training window, so the run
+produced **zero** out-of-sample trades and reported a meaningless all-zero row.
+Selection only needs enough trades to compare configurations; significance is a
+property of the concatenated OOS record.
+
+## D18. Robustness requires enough neighbours to judge
+
+**Date:** 2026-12-03
+**Decision:** A plateau needs >= 4 neighbours, a majority profitable, and a
+profitable median.
+
+A configuration at the *edge* of its grid has almost no neighbours. The first
+version reported "1/1 neighbours profitable, PASS" for a `slow=89` setting that
+sat at the grid maximum. That is unverified, not robust, and is now reported as a
+failure with an explicit note.
+
+## D19. Composite signals are causal by construction; tests enforce it
+
+**Date:** 2026-12-03
+**Decision:** Every indicator and strategy has a "truncated recompute" test.
+
+Each one is recomputed on a prefix of the data and must produce identical values
+for the overlapping bars. Donchian channels are additionally shifted by one bar so
+bar *t* is never tested against a channel containing its own high — the classic
+breakout backtest bug that manufactures entries which could not have existed.
+
+## D20. Registry rows are detached snapshots, not ORM objects
+
+**Date:** 2026-12-03
+**Decision:** Queries return plain `StrategySnapshot` / `SignalSnapshot` records.
+
+Returning live ORM instances produced real `DetachedInstanceError` crashes as soon
+as the session closed. A related slip — `is_live` as a method on one class and a
+property on another — made `if row.is_live` always truthy, which would have
+silently made failed strategies look live. Both are now snapshots with `is_live`
+as a property.
+
+## D21. Dedupe is a database constraint, not application logic
+
+**Date:** 2026-12-03
+**Decision:** `signals.dedupe_key` is UNIQUE; insert returns None on conflict.
+
+Application-level "have I seen this?" checks race. A unique index is correct even
+with two scanner processes, and the key includes the strategy fingerprint *and*
+the signal bar, so the same setup on a later bar can alert again while a repeated
+detection of the same bar cannot.
+
+Cooldown is deliberately separate: dedupe blocks one bar, cooldown blocks a rapid
+series of re-entries after a whipsaw.
+
+## D22. Alerts are logged before delivery is attempted
+
+**Date:** 2026-12-03
+**Decision:** Persist the signal row first, then send.
+
+A Telegram outage must not lose an alert. Logging first means the failure is
+visible and recoverable rather than invisible. A missing Telegram configuration in
+live mode is recorded as a failed delivery, not silently skipped.
+
+## D23. Drift auto-disable requires evidence, and only on `drift`
+
+**Date:** 2026-12-03
+**Decision:** Disable only when live win rate falls below the backtest's own lower
+bound *and* at least 20 trades have closed.
+
+A 3-trade losing streak is not evidence of decay. Those rows are reported as
+`insufficient` and explicitly excluded from auto-disable, because disabling on
+small samples would churn the registry without evidence while feeling diligent.
+
+## D24. Dry-run replay shares the live code path
+
+**Date:** 2026-12-03
+**Decision:** `replay()` and `scan_once()` both call `evaluate_strategy()`.
+
+The spec asks that a dry run "produce the same alerts a live run would". That is
+only testable if there is one implementation; two code paths that are meant to
+agree always diverge eventually. The replay test asserts the replayed set is a
+subset of raw detections (subset because replay additionally applies cooldown).
+
