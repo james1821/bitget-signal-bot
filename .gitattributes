@@ -1,0 +1,9 @@
+# Normalise line endings in the repository so the project behaves identically on
+# Windows, macOS and Linux. Text files are stored as LF; Windows checkouts may
+# still use CRLF locally.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.parquet binary
+*.pyc binary
