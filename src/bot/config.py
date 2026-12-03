@@ -46,6 +46,10 @@ class ValidationConfig(BaseModel):
     test_bars: int = 250
     step_bars: int = 250
     min_os_trades: int = 100
+    # Selection needs only enough train trades to compare configurations. This is
+    # deliberately distinct from min_os_trades: requiring 100 train trades inside
+    # a 1000-bar window starves slower strategies and yields zero OOS trades.
+    min_train_trades: int = 10
     monte_carlo_runs: int = 1000
     random_seed: int = 42
 

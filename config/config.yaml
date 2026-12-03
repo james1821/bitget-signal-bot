@@ -33,7 +33,12 @@ validation:
   train_bars: 1000
   test_bars: 250
   step_bars: 250
+  # Gate-level requirement, applied to the concatenated OOS record.
   min_os_trades: 100
+  # Selection requirement on a single train window. Deliberately far lower: a
+  # 1000-bar window cannot produce 100 trades for slower strategies, and using
+  # the OOS threshold here starves selection and yields zero OOS trades.
+  min_train_trades: 10
   monte_carlo_runs: 1000
   random_seed: 42
 
