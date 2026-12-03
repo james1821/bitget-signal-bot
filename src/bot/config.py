@@ -71,6 +71,9 @@ class GateConfig(BaseModel):
     risk_per_trade: float = 0.01
     # Multiple-testing control: probability the result beats selection noise.
     min_deflated_sharpe: float = 0.95
+    # Bars after which an untriggered setup is considered timed out. Also used by
+    # paper-trade tracking to decide when an alert has expired.
+    max_holding_bars: int = 48
 
 
 class NotificationConfig(BaseModel):

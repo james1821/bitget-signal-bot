@@ -60,6 +60,9 @@ gate:
   # Multiple-testing control: required probability that the result beats what
   # searching the same number of configurations would produce by chance.
   min_deflated_sharpe: 0.95
+  # Bars after which an untriggered setup times out. Paper-trade tracking uses
+  # this to decide when an alert has expired without resolution.
+  max_holding_bars: 48
 
 notification:
   cooldown_minutes: 240

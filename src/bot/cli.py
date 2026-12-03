@@ -42,7 +42,9 @@ from bot.gate.registry import Registry
 from bot.notify.commands import poll_once
 from bot.notify.telegram import TelegramClient
 from bot.signals.dispatch import dispatch
+from bot.signals.paper import auto_disable_drifted, update_outcomes, weekly_report
 from bot.signals.scanner import replay, scan_once
+from bot.signals.scheduler import build_scheduler
 from bot.strategies import all_candidates
 from bot.validation.pipeline import validate as run_validation
 from bot.validation.report import write_report
@@ -904,6 +906,140 @@ def telegram_listen(
             if once:
                 break
             time.sleep(2)
+    except KeyboardInterrupt:
+        console.print("stopped")
+
+
+@app.command("track")
+def track(
+    limit: Annotated[int, typer.Option("--limit", help="Open signals to resolve.")] = 500,
+    config_path: Annotated[Path, typer.Option("--config")] = Path("config/config.yaml"),
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Resolve open paper trades using later candles (target / stop / timed out)."""
+    _setup_logging(verbose)
+    cfg = load_config(config_path)
+    registry = Registry(url=f"sqlite:///{REGISTRY_PATH}")
+    counts = update_outcomes(
+        registry,
+        data_root=cfg.data.root,
+        max_holding_bars=cfg.gate.max_holding_bars,
+        limit=limit,
+    )
+    if not counts:
+        console.print("No open signals could be resolved yet.")
+        return
+    for outcome, count in sorted(counts.items()):
+        console.print(f"  {outcome}: {count}")
+
+
+@app.command("report-live")
+def report_live(
+    min_closed: Annotated[
+        int, typer.Option("--min-closed", help="Closed trades before drift can be judged.")
+    ] = 20,
+    auto_disable: Annotated[
+        bool, typer.Option("--auto-disable", help="Disable strategies whose live edge broke.")
+    ] = False,
+) -> None:
+    """Weekly live-vs-backtest comparison, with optional auto-disable on drift."""
+    registry = Registry(url=f"sqlite:///{REGISTRY_PATH}")
+    rows = weekly_report(registry, min_closed_trades=min_closed)
+    if not rows:
+        console.print("No closed paper trades yet, so there is nothing to compare.")
+        return
+
+    view = Table(title="Live vs backtest", header_style="bold")
+    for header in (
+        "symbol",
+        "tf",
+        "closed",
+        "live win%",
+        "bt win%",
+        "bt lower%",
+        "live exp_R",
+        "verdict",
+    ):
+        view.add_column(header, justify="right" if header != "verdict" else "left")
+    for row in rows:
+        data = row.as_row()
+        view.add_row(
+            str(data["symbol"]),
+            str(data["tf"]),
+            str(data["closed"]),
+            str(data["live win%"]),
+            str(data["backtest_win%"]),
+            str(data["backtest_lo%"]),
+            str(data["live_exp_R"]),
+            str(data["verdict"]),
+        )
+    console.print(view)
+    console.print(
+        "[dim]'insufficient' means the sample is too small to act on. Only 'drift' "
+        "is eligible for auto-disable.[/dim]"
+    )
+
+    if auto_disable:
+        disabled = auto_disable_drifted(registry, rows)
+        for fingerprint in disabled:
+            console.print(f"[yellow]disabled[/yellow] {fingerprint}")
+        if not disabled:
+            console.print("Nothing to disable.")
+
+
+@app.command()
+def serve(
+    config_path: Annotated[Path, typer.Option("--config")] = Path("config/config.yaml"),
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Run the scheduler: scan at each candle close, plus periodic maintenance."""
+    _setup_logging(verbose)
+    cfg = load_config(config_path)
+    secrets = Secrets()
+    registry = Registry(url=f"sqlite:///{REGISTRY_PATH}")
+    telegram_client = TelegramClient(
+        token=secrets.telegram_bot_token, chat_id=secrets.telegram_chat_id
+    )
+    cooldown = timedelta(minutes=cfg.notification.cooldown_minutes)
+
+    def scan_job(timeframe: str) -> None:
+        for strategy in [s for s in registry.live_strategies() if s.timeframe == timeframe]:
+            try:
+                frame = load_frame(cfg.data.root, strategy.market, strategy.symbol, timeframe)
+            except DataNotFoundError:
+                continue
+            bar_ms = interval_ms(timeframe)
+            now_ms = int(frame["ts"].max()) + bar_ms
+            outcome = scan_once(
+                frame, registry, now_ms=now_ms, interval_ms=bar_ms, cooldown=cooldown
+            )
+            result = dispatch(
+                registry,
+                outcome.setups,
+                telegram=telegram_client,
+                dry_run=cfg.notification.dry_run,
+                cooldown=cooldown,
+            )
+            console.print(
+                f"{timeframe}: {result.sent_count} alert(s), {len(result.suppressed)} suppressed"
+            )
+
+    def maintenance_job() -> None:
+        expired = registry.expire_stale()
+        update_outcomes(
+            registry, data_root=cfg.data.root, max_holding_bars=cfg.gate.max_holding_bars
+        )
+        disabled = auto_disable_drifted(registry, weekly_report(registry))
+        console.print(f"maintenance: expired={expired} disabled={len(disabled)}")
+
+    scheduler = build_scheduler(
+        timeframes=cfg.data.timeframes, scan_job=scan_job, maintenance_job=maintenance_job
+    )
+    for job in scheduler.get_jobs():
+        console.print(f"  scheduled: {job.name}")
+    console.print("Running. Ctrl+C to stop.")
+    try:
+        scheduler.start()
     except KeyboardInterrupt:
         console.print("stopped")
 
