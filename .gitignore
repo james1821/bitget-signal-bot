@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Secrets
+.env
+
+# Data and generated artefacts (regenerated via `bot data sync`).
+# Anchored with a leading slash so these only match repo-root paths and never
+# swallow the src/bot/data source package.
+/data/
+/reports/*
+!/reports/.gitkeep
+*.parquet
+
+# OS noise
+.DS_Store
+Thumbs.db

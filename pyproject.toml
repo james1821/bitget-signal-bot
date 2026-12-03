@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bitget-signal-bot"
+version = "0.1.0"
+description = "Notify-only signal bot for Bitget: data layer, backtests, validation, alerts. Never places trades."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Mark James Espinosa" }]
+license = "MIT"
+
+# Pinned for reproducibility. Update deliberately, never automatically.
+dependencies = [
+    "APScheduler==3.11.3",
+    "httpx==0.29.0",
+    "numpy==2.5.5",
+    "pandas==3.1.2",
+    "pyarrow==26.0.1",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.3",
+    "python-dotenv==1.2.4",
+    "PyYAML==6.0.4",
+    "rich==15.0.0",
+    "scipy==1.18.1",
+    "SQLAlchemy==2.1.9",
+    "statsmodels==0.15.0",
+    "typer==0.29.3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]
+
+[project.scripts]
+bot = "bot.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
