@@ -35,6 +35,9 @@ from bot.data.symbols import (
 )
 from bot.data.sync import sync_symbol
 from bot.strategies import all_candidates
+from bot.validation.pipeline import validate as run_validation
+from bot.validation.report import write_report
+from bot.validation.walkforward import WalkForwardConfig
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help=__doc__)
 data_app = typer.Typer(no_args_is_help=True, help="Download and inspect OHLCV data.")
@@ -418,6 +421,103 @@ def backtest(
     console.print(
         "[dim]In-sample only: these numbers are not evidence of an edge. "
         "Run `bot validate` for the out-of-sample record.[/dim]"
+    )
+
+
+@app.command()
+def validate(
+    symbol: Annotated[str, typer.Option("--symbol", "-s", help="e.g. BTCUSDT")],
+    market: Annotated[str, typer.Option("--market", "-m", help="SPOT or USDT-FUTURES")] = "SPOT",
+    timeframe: Annotated[str, typer.Option("--timeframe", "-t")] = "1D",
+    strategy: Annotated[
+        list[str] | None,
+        typer.Option("--strategy", help="Limit to these strategies. Default: all."),
+    ] = None,
+    train_bars: Annotated[int | None, typer.Option("--train-bars")] = None,
+    test_bars: Annotated[int | None, typer.Option("--test-bars")] = None,
+    step_bars: Annotated[int | None, typer.Option("--step-bars")] = None,
+    mc_runs: Annotated[int | None, typer.Option("--mc-runs")] = None,
+    no_robustness: Annotated[
+        bool, typer.Option("--no-robustness", help="Skip the neighbour sweep (faster).")
+    ] = False,
+    reports_dir: Annotated[Path, typer.Option("--reports-dir")] = Path("reports"),
+    config_path: Annotated[Path, typer.Option("--config")] = Path("config/config.yaml"),
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Walk-forward validate a symbol and write the full OOS report (HTML + CSV).
+
+    This is the only command whose output the signal gate trusts: it optimises on
+    train windows and reports exclusively on the next, unseen window.
+    """
+    _setup_logging(verbose)
+    cfg = load_config(config_path)
+
+    try:
+        frame = load_frame(cfg.data.root, market, symbol, timeframe)
+    except DataNotFoundError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    wf = WalkForwardConfig(
+        train_bars=train_bars or cfg.validation.train_bars,
+        test_bars=test_bars or cfg.validation.test_bars,
+        step_bars=step_bars or cfg.validation.step_bars,
+        min_train_trades=cfg.validation.min_os_trades,
+    )
+    if len(frame) < wf.train_bars + wf.test_bars:
+        console.print(
+            f"[red]Not enough history[/red]: {len(frame)} bars, but walk-forward needs at "
+            f"least {wf.train_bars + wf.test_bars}. Sync more history or lower the windows."
+        )
+        raise typer.Exit(code=1)
+
+    costs = Costs(
+        taker_fee_bps=cfg.costs.taker_fee_bps,
+        maker_fee_bps=cfg.costs.maker_fee_bps,
+        use_maker_fee=cfg.costs.use_maker_fee,
+        slippage_bps=cfg.costs.slippage_bps,
+        funding_enabled=cfg.costs.funding_enabled,
+    )
+
+    console.print(
+        f"[bold]Validating[/bold] {market}/{symbol} {timeframe}: {len(frame)} bars, "
+        f"train {wf.train_bars} / test {wf.test_bars} / step {wf.step_bars}"
+    )
+
+    report = run_validation(
+        frame,
+        market=market,
+        symbol=symbol,
+        interval=timeframe,
+        strategy_names=strategy,
+        costs=costs,
+        wf=wf,
+        monte_carlo_runs=mc_runs or cfg.validation.monte_carlo_runs,
+        seed=cfg.validation.random_seed,
+        max_drawdown_pct=cfg.gate.max_drawdown_pct,
+        risk_per_trade=cfg.gate.risk_per_trade,
+        check_robustness=not no_robustness,
+    )
+
+    view = Table(title=f"Out-of-sample: {market}/{symbol} {timeframe}", header_style="bold")
+    view.add_column("metric", style="cyan")
+    view.add_column("value", justify="right")
+    for label, value in report.summary_rows():
+        if label:
+            view.add_row(label, value)
+    console.print(view)
+
+    for note in report.notes:
+        console.print(f"[yellow]note:[/yellow] {note}")
+
+    paths = write_report(report, reports_dir)
+    for kind, path in paths.items():
+        console.print(f"  wrote {kind}: [green]{path}[/green]")
+
+    console.print(
+        f"\n[bold]Historical out-of-sample estimate - not a guarantee.[/bold] "
+        f"{report.oos.trials} configurations were tried; the Deflated Sharpe ratio "
+        f"({report.dsr:.3f}) already accounts for that."
     )
 
 
