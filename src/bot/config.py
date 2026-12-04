@@ -76,6 +76,22 @@ class GateConfig(BaseModel):
     max_holding_bars: int = 48
 
 
+class ExecutionConfig(BaseModel):
+    """Order execution. Defaults to OFF: research-only until explicitly enabled.
+
+    ``mode`` alone cannot enable live trading; the ``bot trade --live`` flag is
+    also required, so one misconfigured YAML file cannot spend real money.
+    """
+
+    mode: str = "off"  # off | paper | demo | live
+    max_notional_usdt: float = 100.0
+    max_open_positions: int = 1
+    max_daily_loss_usdt: float = 25.0
+    max_daily_orders: int = 20
+    max_slippage_bps: float = 50.0
+    max_signal_age_minutes: int = 2880
+
+
 class NotificationConfig(BaseModel):
     cooldown_minutes: int = 240
     dry_run: bool = True
@@ -86,6 +102,7 @@ class AppConfig(BaseModel):
     costs: CostsConfig = Field(default_factory=CostsConfig)
     validation: ValidationConfig = Field(default_factory=ValidationConfig)
     gate: GateConfig = Field(default_factory=GateConfig)
+    execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
     notification: NotificationConfig = Field(default_factory=NotificationConfig)
 
 

@@ -64,6 +64,23 @@ gate:
   # this to decide when an alert has expired without resolution.
   max_holding_bars: 48
 
+execution:
+  # off   = research only (default). No orders are ever sent.
+  # paper = simulated locally, no network orders.
+  # demo  = Bitget demo account, virtual funds (needs a Demo API key).
+  # live  = real money. ALSO requires `bot trade --live`; config alone cannot
+  #         enable it, so one misconfigured file cannot spend money.
+  mode: "off"
+
+  # Hard caps enforced in code. A breach is refused, never silently clamped.
+  max_notional_usdt: 100.0
+  max_open_positions: 1
+  max_daily_loss_usdt: 25.0
+  max_daily_orders: 20
+  max_slippage_bps: 50.0
+  # Refuse to act on a signal older than this (stale data guard).
+  max_signal_age_minutes: 2880
+
 notification:
   cooldown_minutes: 240
   dry_run: true

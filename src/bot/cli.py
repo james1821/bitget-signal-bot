@@ -39,13 +39,21 @@ from bot.data.symbols import (
     filter_instruments,
 )
 from bot.data.sync import sync_symbol
+from bot.execution.executor import build_executor
+from bot.execution.safety import (
+    CredentialError,
+    ExecutionLimits,
+    TradingMode,
+    TradingSecrets,
+    resolve_mode,
+)
 from bot.gate.gate import GateThresholds, evaluate_gate
 from bot.gate.registry import Registry
 from bot.notify.commands import poll_once
 from bot.notify.telegram import TelegramClient
 from bot.signals.dispatch import dispatch
 from bot.signals.paper import auto_disable_drifted, update_outcomes, weekly_report
-from bot.signals.scanner import replay, scan_once
+from bot.signals.scanner import evaluate_strategy, replay, scan_once
 from bot.signals.scheduler import build_scheduler
 from bot.strategies import all_candidates
 from bot.validation.pipeline import validate as run_validation
@@ -1093,6 +1101,144 @@ def dashboard(
         console.print("\nstopped")
     finally:
         server.server_close()
+
+
+@app.command()
+def trade(
+    live: Annotated[
+        bool,
+        typer.Option("--live", help="Allow LIVE mode. Required on top of mode: live in config."),
+    ] = False,
+    market: Annotated[str, typer.Option("--market", "-m")] = "SPOT",
+    timeframe: Annotated[str, typer.Option("--timeframe", "-t")] = "1D",
+    equity: Annotated[
+        float, typer.Option("--equity", help="Account equity in USDT used for sizing.")
+    ] = 1000.0,
+    risk_pct: Annotated[
+        float, typer.Option("--risk-pct", help="Fraction of equity risked per 1R.")
+    ] = 0.01,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Force paper mode regardless of config.")
+    ] = False,
+    config_path: Annotated[Path, typer.Option("--config")] = Path("config/config.yaml"),
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Execute approved signals. OFF by default; LIVE needs --live as well as config.
+
+    Every order passes: kill switch, mode, credentials, staleness, sizing, risk
+    limits, then the broker. A breach is reported, never silently clamped.
+    """
+    _setup_logging(verbose)
+    cfg = load_config(config_path)
+    secrets = TradingSecrets()
+
+    requested = "paper" if dry_run else cfg.execution.mode
+    try:
+        mode = resolve_mode(requested, allow_live=live)
+    except CredentialError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    limits = ExecutionLimits(
+        max_notional_usdt=cfg.execution.max_notional_usdt,
+        max_open_positions=cfg.execution.max_open_positions,
+        max_daily_loss_usdt=cfg.execution.max_daily_loss_usdt,
+        max_daily_orders=cfg.execution.max_daily_orders,
+        max_slippage_bps=cfg.execution.max_slippage_bps,
+        max_signal_age_minutes=cfg.execution.max_signal_age_minutes,
+    )
+
+    try:
+        executor = build_executor(
+            mode=mode,
+            limits=limits,
+            secrets=secrets,
+            kill_switch_path=REGISTRY_PATH.parent / "KILL_SWITCH",
+            starting_cash=equity,
+        )
+    except CredentialError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    registry = Registry(url=f"sqlite:///{REGISTRY_PATH}")
+    live_rows = [s for s in registry.live_strategies() if s.timeframe == timeframe]
+
+    colour = {"off": "dim", "paper": "cyan", "demo": "yellow", "live": "red"}[mode.value]
+    console.print(f"[bold]Execution mode:[/bold] [{colour}]{mode.value.upper()}[/{colour}]")
+
+    if mode is TradingMode.OFF:
+        console.print(
+            "[dim]Execution is off. This is the default: the project is research-only "
+            "until trading is explicitly enabled in config.[/dim]"
+        )
+
+    if not live_rows:
+        console.print(
+            "[yellow]No gate-approved strategies are live, so there is nothing to execute.[/yellow]\n"
+            "That is the expected state: the gate refuses rather than manufacturing an edge."
+        )
+        raise typer.Exit(code=0)
+
+    console.print(f"{len(live_rows)} live strategy row(s) for {timeframe}")
+
+    executed = refused = 0
+    for row in live_rows:
+        frame_ts = 0
+        try:
+            frame = load_frame(cfg.data.root, row.market, row.symbol, timeframe)
+            frame_ts = int(frame["ts"].iloc[-1])
+        except DataNotFoundError:
+            console.print(f"[dim]skip[/dim] {row.symbol}: no local data")
+            continue
+
+        setup = evaluate_strategy(row, frame, now_ms=frame_ts, interval_ms=interval_ms(timeframe))
+        if setup is None:
+            console.print(f"[dim]no setup[/dim] {row.market}/{row.symbol} {timeframe}")
+            continue
+
+        decision = executor.execute(
+            symbol=row.symbol,
+            side=setup.side,
+            reference_price=setup.reference_price,
+            stop_price=setup.stop_price,
+            candle_ts=setup.candle_ts,
+            equity_usdt=equity,
+            risk_pct=risk_pct,
+            client_oid=f"{row.symbol}-{setup.candle_ts}",
+        )
+        if decision.executed:
+            executed += 1
+            console.print(
+                f"[green]filled[/green] {setup.side_label.upper()} {row.symbol} "
+                f"size {decision.size:.8f} notional {decision.notional:.2f} USDT"
+            )
+        else:
+            refused += 1
+            console.print(f"[red]refused[/red] {row.symbol}: {decision.reason}")
+
+    console.print(f"\n{executed} executed, {refused} refused.")
+    if mode.is_real_money:
+        console.print("[bold red]LIVE MODE: these were real orders.[/bold red]")
+
+
+@app.command()
+def kill(
+    reason: Annotated[str, typer.Option("--reason", "-r")] = "manual stop",
+    release: Annotated[
+        bool, typer.Option("--release", help="Clear the kill switch instead of engaging it.")
+    ] = False,
+) -> None:
+    """Engage or release the kill switch. Blocks all order execution immediately."""
+    from bot.execution.brokers import KillSwitch
+
+    switch = KillSwitch(REGISTRY_PATH.parent / "KILL_SWITCH")
+    if release:
+        switch.release()
+        console.print("[green]kill switch released[/green] — execution may resume")
+        return
+    switch.engage(reason)
+    console.print(f"[bold red]KILL SWITCH ENGAGED[/bold red] ({reason})")
+    console.print("All order execution is blocked until `bot kill --release`.")
 
 
 def _instruments_from_disk(root: Path) -> list[tuple[str, str]]:
