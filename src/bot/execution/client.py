@@ -249,6 +249,44 @@ class BitgetTradeClient:
         data = self.request("GET", "/api/v2/spot/account/assets")
         return list(data or [])
 
+    def verify_connection(self) -> dict[str, Any]:
+        """Prove the credentials work using READ-ONLY calls only.
+
+        Deliberately does not place, amend or cancel anything: connecting an
+        account must never be able to change it. A balance read is sufficient
+        proof that the key, secret and passphrase all sign correctly, because any
+        one of them being wrong produces a 401.
+
+        Returns a structured summary so the CLI can report *what* was found
+        without printing raw balances into a log.
+        """
+        offset = self.sync_clock()
+        assets = self.account_assets()
+
+        usable: list[dict[str, Any]] = []
+        for asset in assets:
+            try:
+                available = float(asset.get("available") or 0)
+            except (TypeError, ValueError):
+                continue
+            if available > 0:
+                usable.append(
+                    {
+                        "coin": str(asset.get("coin", "")),
+                        "available": available,
+                        "frozen": float(asset.get("frozen") or 0),
+                    }
+                )
+
+        usable.sort(key=lambda a: a["available"], reverse=True)
+        return {
+            "ok": True,
+            "demo": self.demo,
+            "clock_offset_ms": offset,
+            "assets_total": len(assets),
+            "assets_with_balance": usable,
+        }
+
     def open_orders(self, symbol: str | None = None) -> list[dict[str, Any]]:
         params = {"symbol": symbol} if symbol else None
         data = self.request("GET", "/api/v2/spot/trade/unfilled-orders", params=params)

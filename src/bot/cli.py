@@ -1241,6 +1241,104 @@ def kill(
     console.print("All order execution is blocked until `bot kill --release`.")
 
 
+@app.command()
+def connect(
+    demo: Annotated[
+        bool,
+        typer.Option("--demo/--live", help="Use the Demo API key or the live account."),
+    ] = True,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Verify trading credentials using READ-ONLY calls. Never places an order.
+
+    Connecting an account must not be able to change it, so this only reads
+    balances. A successful read proves the key, secret and passphrase all sign
+    correctly, because any one of them being wrong returns 401.
+    """
+    _setup_logging(verbose)
+    secrets = TradingSecrets()
+    shown = secrets.masked()
+
+    console.print("[bold]Account connection check[/bold]")
+    console.print(f"  API key:    {shown['bitget_api_key']}")
+    console.print(f"  Secret:     {shown['bitget_api_secret']}")
+    console.print(f"  Passphrase: {shown['bitget_passphrase']}")
+    console.print(f"  Scopes:     {shown['scopes']}")
+    console.print(f"  Target:     {'DEMO (virtual funds)' if demo else 'LIVE (real money)'}")
+
+    if not secrets.present():
+        console.print(
+            "\n[red]No credentials found.[/red] Create a .env file in the project root:\n"
+            "\n  BITGET_API_KEY=...\n"
+            "  BITGET_API_SECRET=...\n"
+            "  BITGET_PASSPHRASE=...\n"
+            "  BITGET_KEY_SCOPES=read,trade\n"
+            "\nCreate the key at Bitget -> API Key Management. For demo mode, switch the\n"
+            "exchange to Demo first and create a Demo API key there.\n"
+            "Grant READ + TRADE only. The bot refuses a withdrawal-enabled key."
+        )
+        raise typer.Exit(code=1)
+
+    try:
+        secrets.assert_safe()
+    except CredentialError as exc:
+        console.print(f"\n[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    from bot.execution.client import BitgetAuthError, BitgetTradeClient
+
+    try:
+        with BitgetTradeClient(
+            api_key=secrets.bitget_api_key,
+            api_secret=secrets.bitget_api_secret,
+            passphrase=secrets.bitget_passphrase,
+            demo=demo,
+        ) as client:
+            summary = client.verify_connection()
+    except BitgetAuthError as exc:
+        console.print(f"\n[red]Authentication failed.[/red] {exc}")
+        console.print(
+            "\nCommon causes: wrong key/secret/passphrase, the key belongs to the other\n"
+            "environment (live key used with --demo or vice versa), or the key was revoked."
+        )
+        raise typer.Exit(code=1) from exc
+    except Exception as exc:
+        console.print(f"\n[red]Connection failed.[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+
+    console.print("\n[green]✓ Credentials accepted[/green] — signature verified by the exchange.")
+    offset = summary.get("clock_offset_ms", 0)
+    if abs(offset) > 5000:
+        console.print(
+            f"[yellow]Clock is {offset:+d}ms off server time[/yellow] (Bitget allows 30s)."
+        )
+    else:
+        console.print(f"  Clock offset: {offset:+d}ms (fine)")
+
+    holdings = summary.get("assets_with_balance", [])
+    if holdings:
+        view = Table(title="Balances with funds", header_style="bold")
+        view.add_column("coin")
+        view.add_column("available", justify="right")
+        view.add_column("frozen", justify="right")
+        for asset in holdings[:15]:
+            view.add_row(
+                str(asset["coin"]),
+                f"{asset['available']:,.8f}".rstrip("0").rstrip("."),
+                f"{asset['frozen']:,.8f}".rstrip("0").rstrip("."),
+            )
+        console.print(view)
+    else:
+        console.print(
+            "  No funded balances found. That is normal on a fresh demo account:\n"
+            "  fund it from the Bitget demo faucet before expecting trades."
+        )
+
+    console.print(
+        "\n[dim]Read-only check complete. Nothing was placed, amended or cancelled.[/dim]"
+    )
+
+
 def _instruments_from_disk(root: Path) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     for market_dir in sorted(p for p in root.iterdir() if p.is_dir()):

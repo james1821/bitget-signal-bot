@@ -38,6 +38,17 @@ estimating slippage: cost realism lives in the backtester.
 independently computed HMAC, the 401-is-not-retried rule, and every guard failing
 closed.
 
+## Account connection check
+
+- `bot connect --demo|--live` verifies credentials with **read-only** calls only:
+  it reads balances and never places, amends or cancels anything. Connecting an
+  account must not be able to change it.
+- A balance read is sufficient proof of the signature, since any one of key,
+  secret or passphrase being wrong returns 401.
+- Reports clock drift, because Bitget rejects requests more than 30s out of sync,
+  and that failure otherwise looks like a credentials problem.
+- Non-numeric or zero balances are skipped rather than crashing the summary.
+
 ## Phase 6 — Paper tracking and hardening
 
 - Paper-trade tracking resolves every alert to target / stop / timeout using later

@@ -57,6 +57,38 @@ bot serve
 bot dashboard            # http://127.0.0.1:8765/
 ```
 
+## Connecting an account
+
+Execution needs credentials; the research half never does. To connect:
+
+1. Log in to Bitget → **API Key Management** → create a key.
+   - To start safely, switch the exchange to **Demo** mode first and create a
+     **Demo API key** there. Demo keys only work with `--demo`.
+2. Grant **Read + Trade** only. Do **not** grant withdrawal — the bot refuses to
+   start with a withdrawal-enabled key.
+3. Create `.env` in the project root:
+
+```bash
+BITGET_API_KEY=your-key
+BITGET_API_SECRET=your-secret
+BITGET_PASSPHRASE=your-passphrase
+BITGET_KEY_SCOPES=read,trade
+```
+
+4. Verify it — this **reads balances only** and never places an order:
+
+```bash
+bot connect --demo    # demo account (virtual funds)
+bot connect --live    # real account
+```
+
+A successful read proves all three credentials sign correctly, because any one of
+them being wrong returns 401. Nothing is placed, amended or cancelled.
+
+Common failure modes the command reports: wrong key/secret/passphrase, a live key
+used with `--demo` (or the reverse), a revoked key, or a local clock more than 30s
+off server time.
+
 ## Trading (opt-in, off by default)
 
 Execution exists but is **disabled by default**. The research half never
