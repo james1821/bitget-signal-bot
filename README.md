@@ -52,7 +52,21 @@ bot report-live --auto-disable
 
 # 9. Long-running scheduler
 bot serve
+
+# 10. Read-only local dashboard
+bot dashboard            # http://127.0.0.1:8765/
 ```
+
+## Dashboard
+
+`bot dashboard` serves one page over the registry, data coverage, signal log,
+generated reports and the latest validation run (with a cumulative-R curve).
+
+It is **read-only by construction**: only `GET` is routed, `POST`/`PUT`/`DELETE`
+return 405, and only `.html`/`.csv` files inside `reports/` are served, with the
+path resolved and containment-checked rather than string-matched. It binds to
+`127.0.0.1` by default and has no external assets, so it renders offline.
+
 
 `bot scan --replay` and `bot scan` call the *same* decision function, so a replay
 cannot disagree with a live run. That is a structural guarantee, not a promise.
