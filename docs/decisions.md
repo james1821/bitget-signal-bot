@@ -307,3 +307,63 @@ only testable if there is one implementation; two code paths that are meant to
 agree always diverge eventually. The replay test asserts the replayed set is a
 subset of raw detections (subset because replay additionally applies cooldown).
 
+
+## D25. Finer timeframes exposed a silent backfill hole
+
+**Date:** 2026-12-04
+**Decision:** Backfill one way only — paged backwards from `now`, for the whole range.
+
+Syncing 15m BTC produced a **79.6-day hole** (7,637 bars) that no daily series ever
+showed. Two separate causes, both only visible on fine timeframes:
+
+1. The recent tail was fetched with the `candles` endpoint, capped at 1000 rows.
+   On daily bars that is ~2.7 years, so nothing looked wrong. On 15m it is ~10
+   days, leaving everything between the backward walk's 90-day cutoff and today
+   unfetched.
+2. A forward-walk fix (paging `history-candles` in 90-day windows) was also wrong:
+   that endpoint returns the **newest** rows in a window, so a window holding 540
+   bars yields only its last 100 and a forward cursor steps past the rest. Caught
+   by the existing `test_deep_4h_backfill_collects_every_bar_not_just_one_page`
+   test, which failed with 100 of 540 bars.
+
+Backward paging handles both, because the next window always continues from the
+oldest row actually received. The regression tests that caught this were written
+for exactly this class of bug and are why it was found in minutes rather than
+after a corrupted backtest.
+
+Also adds `--max-pages`, since 15m needs ~700 pages and the default budget of 400
+would have truncated history silently.
+
+## D26. 15m is not viable at retail costs (measured, not assumed)
+
+**Date:** 2026-12-04
+**Finding:** No strategy in this project is profitable on 15m BTC, at any cost level
+above zero, on 2 years of data.
+
+Measured on 70,080 real 15m bars:
+
+| Cost level | Profitable configs | Best expectancy |
+| --- | --- | --- |
+| Zero cost (diagnostic) | **30 of 78** | +0.0471R |
+| Fee only (12bp round trip) | **0 of 78** | -0.1805R |
+| Real (22bp round trip) | **0 of 78** | -0.3113R |
+
+A round trip costs **22bp**, which is ~48% of a 2-ATR stop and roughly one full
+median 15m bar range (22.8bp). The raw signal is real but tiny (+0.047R), and fees
+alone eliminate it before slippage is considered.
+
+Attempts to rescue it, all negative:
+
+- Wider targets / longer holds (2/4 → 5/15 ATR, hold 96 → 576 bars): expectancy
+  improved monotonically from -0.46R to -0.14R but never crossed zero. Fewer trades
+  reduce cost drag; they do not create an edge.
+- USDT-FUTURES instead of SPOT: -0.3055R, essentially identical (funding adds a
+  little more drag).
+
+Walk-forward gate result on the best candidate: **expectancy -0.337R, profit factor
+0.15, max drawdown 43.4%, Deflated Sharpe 0.0000, 0 of 3 regimes positive.**
+
+**Conclusion:** 15m needs either substantially lower fees (maker rebates, higher
+tier, or a fee-discount arrangement) or a signal far stronger than anything in this
+family. Raising position size or loosening the gate does not change this: the
+expectancy is negative per trade, so trading more or bigger only loses faster.

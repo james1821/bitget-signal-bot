@@ -163,36 +163,6 @@ def _fetch_backwards(
     return rows
 
 
-def _fetch_recent(
-    client: BitgetClient,
-    instrument: Instrument,
-    interval: str,
-    *,
-    start_ms: int,
-    end_ms: int,
-    result: SyncResult,
-) -> list[list[str]]:
-    """Fetch the most recent slice via `candles` (1000 rows, 90-day span).
-
-    Only safe near "now": the endpoint refuses to serve ranges older than its
-    rolling ~90-day window and answers with an empty success response, which is
-    why backfill never relies on it.
-    """
-    recent_start = max(start_ms, end_ms - HISTORY_MAX_SPAN_MS)
-    if recent_start >= end_ms:
-        return []
-    rows = client.candles(
-        instrument.market.value,
-        instrument.symbol,
-        interval,
-        start_ms=recent_start,
-        end_ms=end_ms,
-        limit=1000,
-    )
-    result.pages += 1
-    return list(rows)
-
-
 def sync_symbol(
     client: BitgetClient,
     instrument: Instrument,
@@ -232,42 +202,30 @@ def sync_symbol(
 
     fetched: list[list[str]] = []
 
-    # The two endpoints disagree about window edges: history-candles treats
-    # endTime as exclusive, candles treats startTime as exclusive. Meeting them
-    # exactly at one instant therefore loses exactly one bar (observed as a
-    # single gap on every series). Deliberately overlap the seam by a few bars;
-    # merge() dedupes on timestamp so the overlap costs nothing.
-    recent_edge = now_ms - HISTORY_MAX_SPAN_MS
-    overlap = 4 * interval_ms(interval)
-
-    # 1) Backfill everything older than the rolling 90-day `candles` window via
-    #    history-candles, paged backwards. history-candles is the only endpoint
-    #    that reliably serves old ranges.
-    if fetch_from < recent_edge + overlap:
+    # One code path for the whole range, paging BACKWARDS from now.
+    #
+    # Two earlier versions were wrong here, both in ways that only show on fine
+    # timeframes:
+    #   1. Using the `candles` endpoint for the recent tail. It is capped at 1000
+    #      rows, which is ~2.7 years of daily bars (invisible) but only ~10 days of
+    #      15m bars, leaving a 79.6-day hole in 15m BTC.
+    #   2. Walking FORWARD in 90-day windows. history-candles returns the NEWEST
+    #      rows in a window, so a window holding 540 bars yields only its last 100
+    #      and a forward cursor jumps past everything it did not return.
+    # Backward paging handles both, because the next window always continues from
+    # the oldest row actually received.
+    if fetch_from < now_ms:
         fetched.extend(
             _fetch_backwards(
                 client,
                 instrument,
                 interval,
-                start_ms=fetch_from,
-                end_ms=recent_edge + overlap,
+                start_ms=max(fetch_from, floor_ms),
+                end_ms=now_ms,
                 max_pages=max_pages,
                 result=result,
             )
         )
-
-    # 2) Recent tail via `candles`: one cheap request, and the only place that
-    #    endpoint is safe because the range is inside its rolling window.
-    fetched.extend(
-        _fetch_recent(
-            client,
-            instrument,
-            interval,
-            start_ms=max(fetch_from, recent_edge - overlap),
-            end_ms=now_ms,
-            result=result,
-        )
-    )
 
     if not fetched:
         result.rows_after = result.rows_before

@@ -57,6 +57,23 @@ bot serve
 bot dashboard            # http://127.0.0.1:8765/
 ```
 
+## Timeframe note: 15m is not viable here (measured)
+
+On 2 years of real 15m BTC data (70,080 bars), **no configuration in this project
+is profitable** once costs are applied:
+
+| Cost level | Profitable configs | Best expectancy |
+| --- | --- | --- |
+| zero cost | 30 of 78 | +0.047R |
+| fee only (12bp) | 0 of 78 | -0.181R |
+| real (22bp) | 0 of 78 | -0.311R |
+
+A round trip costs ~22bp, roughly one full median 15m bar range. The raw edge is
+real but far too small to clear fees, and wider targets only reduce the drag
+(-0.46R → -0.14R) without turning it positive.
+
+Details and the full experiment in [docs/decisions.md](docs/decisions.md) D26.
+
 ## Connecting an account
 
 Execution needs credentials; the research half never does. To connect:

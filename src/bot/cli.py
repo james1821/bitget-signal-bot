@@ -191,6 +191,14 @@ def data_sync(
             "--backfill-days", help="Override history depth. Default: as deep as the API allows."
         ),
     ] = None,
+    max_pages: Annotated[
+        int | None,
+        typer.Option(
+            "--max-pages",
+            help="Backfill page budget. history-candles returns 100 rows/page, so finer "
+            "timeframes need a larger budget or history is silently truncated.",
+        ),
+    ] = None,
     config_path: Annotated[Path, typer.Option("--config")] = Path("config/config.yaml"),
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
@@ -239,7 +247,7 @@ def data_sync(
                         backfill_days=backfill_days
                         if backfill_days is not None
                         else cfg.data.backfill_days,
-                        max_pages=cfg.data.max_pages,
+                        max_pages=max_pages or cfg.data.max_pages,
                     )
                 except Exception as exc:
                     console.print(f"[red]FAILED[/red] {inst.symbol} {interval}: {exc}")
