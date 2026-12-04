@@ -57,6 +57,34 @@ bot serve
 bot dashboard            # http://127.0.0.1:8765/
 ```
 
+## Trading (opt-in, off by default)
+
+Execution exists but is **disabled by default**. The research half never
+authenticates; only `bot trade` reads trading credentials, and only when trading
+is enabled.
+
+```bash
+bot trade --dry-run          # paper: simulated locally, no network
+bot trade                    # uses execution.mode from config (off/paper/demo/live)
+bot trade --live             # REQUIRED in addition to mode: live in config
+bot kill                     # engage kill switch, blocks all orders
+bot kill --release
+```
+
+Enable demo trading by setting `execution.mode: "demo"` and adding a **Demo** API
+key from Bitget (read + trade, **no withdrawal scope**) to `.env`. The bot refuses
+to start with a withdrawal-enabled key.
+
+Hard limits are enforced in code, and a breach is refused rather than clamped:
+`max_notional_usdt`, `max_open_positions`, `max_daily_loss_usdt`,
+`max_daily_orders`, plus a stale-signal guard.
+
+**Read this before enabling it:** the gate currently approves nothing. A Deflated
+Sharpe of 0.010 across 632 trials means the best result is indistinguishable from
+selecting noise, so there is no validated signal to execute. Enabling live trading
+today would not give you a working strategy; it would only remove the safety
+margin.
+
 ## Dashboard
 
 `bot dashboard` serves one page over the registry, data coverage, signal log,

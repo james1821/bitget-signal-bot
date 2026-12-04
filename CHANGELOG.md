@@ -3,6 +3,41 @@
 Notable changes, grouped by phase. This project is research tooling: nothing here
 constitutes a guarantee, and no version places orders.
 
+## Phase 7 — Order execution (opt-in, OFF by default)
+
+Execution is **disabled by default** (`mode: off`). Nothing is sent until trading
+is explicitly enabled, and LIVE additionally requires `bot trade --live`.
+
+- Signed Bitget client implementing the documented scheme exactly:
+  `base64(hmac_sha256(secret, timestamp + METHOD + path + "?" + queryString + body))`.
+  The signature is built from the exact query string sent, because re-encoding can
+  reorder parameters and produce a rejection that looks like a credentials problem.
+- Demo trading uses Bitget's separate Demo API key plus the `paptrading: 1` header.
+- Server clock sync on first use, since Bitget rejects a >30s drift.
+
+Safety chain, evaluated in this order before any order: kill switch → mode →
+credentials → signal staleness → sizing → risk limits → broker.
+
+- **Two-key LIVE**: `mode: live` in config is not enough; `--live` is also required,
+  so one misconfigured YAML file cannot spend real money.
+- **Withdrawal scope is refused.** A key that can withdraw is rejected outright;
+  this bot never withdraws, so the permission is pure downside.
+- **Notional cap is hard.** Position size is derived from the stop distance
+  (fixed-fractional risk, matching the backtest's R), then clamped by
+  `max_notional_usdt`. A breach raises rather than silently clamping, because a
+  silently-clamped order is not the position the strategy believes it holds.
+- **Daily loss halt, order cap, position cap**, all enforced in code.
+- **Kill switch** is a file (`data/KILL_SWITCH`) so it can be tripped from a shell
+  without a Python console: `bot kill` / `bot kill --release`.
+- **Stale-signal guard** refuses to act on an entry older than the configured window.
+
+Paper mode never touches the network and is documented as verifying plumbing, not
+estimating slippage: cost realism lives in the backtester.
+
+40 tests cover this layer, including signature correctness against an
+independently computed HMAC, the 401-is-not-retried rule, and every guard failing
+closed.
+
 ## Phase 6 — Paper tracking and hardening
 
 - Paper-trade tracking resolves every alert to target / stop / timeout using later
