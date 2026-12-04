@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bitget-signal-bot — how it works</title>
+<style>
+:root{
+  --bg:#0b0e13; --panel:#12171f; --panel2:#19202b; --line:#242e3c; --line2:#2f3a4a;
+  --txt:#e8eef6; --dim:#8d9aad; --dimmer:#63707f;
+  --ok:#3fb950; --bad:#f85149; --warn:#d29922; --acc:#58a6ff; --acc2:#bc8cff;
+  --mono:ui-monospace,SFMono-Regular,SF Mono,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--txt);
+  font:15px/1.65 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased}
+a{color:var(--acc);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* ---------- layout ---------- */
+.wrap{display:grid;grid-template-columns:230px 1fr;max-width:1320px;margin:0 auto;gap:0}
+nav{position:sticky;top:0;height:100vh;padding:28px 18px;border-right:1px solid var(--line);
+  overflow-y:auto}
+nav .brand{font-weight:700;font-size:14px;letter-spacing:-.01em;margin-bottom:4px}
+nav .brand span{color:var(--acc)}
+nav .sub{font-size:11px;color:var(--dimmer);text-transform:uppercase;
+  letter-spacing:.08em;margin-bottom:22px}
+nav ol{list-style:none;margin:0;padding:0;counter-reset:s}
+nav li{counter-increment:s;margin:0}
+nav a{display:flex;gap:9px;align-items:baseline;padding:6px 8px;border-radius:5px;
+  color:var(--dim);font-size:13px;border-left:2px solid transparent}
+nav a::before{content:counter(s);font:11px var(--mono);color:var(--dimmer);min-width:14px}
+nav a:hover{background:var(--panel);color:var(--txt);text-decoration:none}
+nav a.on{color:var(--txt);background:var(--panel);border-left-color:var(--acc)}
+main{min-width:0;padding:0 0 120px}
+
+/* ---------- hero ---------- */
+.hero{padding:72px 56px 56px;border-bottom:1px solid var(--line);
+  background:radial-gradient(900px 380px at 12% -10%,rgba(88,166,255,.12),transparent 60%)}
+.hero h1{font-size:40px;line-height:1.1;letter-spacing:-.03em;margin:0 0 16px;font-weight:750}
+.hero h1 em{font-style:normal;color:var(--acc)}
+.hero p{max-width:640px;color:var(--dim);font-size:16px;margin:0 0 10px}
+.tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:24px}
+.tag{font:11px var(--mono);padding:3px 9px;border-radius:999px;border:1px solid var(--line2);
+  color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
+.tag.bad{border-color:rgba(248,81,73,.45);color:var(--bad);background:rgba(248,81,73,.08)}
+.tag.ok{border-color:rgba(63,185,80,.45);color:var(--ok);background:rgba(63,185,80,.08)}
+
+/* ---------- sections ---------- */
+section{padding:56px;border-bottom:1px solid var(--line);scroll-margin-top:0}
+section:last-of-type{border-bottom:none}
+.eyebrow{font:11px var(--mono);color:var(--acc);text-transform:uppercase;
+  letter-spacing:.12em;margin-bottom:10px}
+section h2{font-size:27px;letter-spacing:-.02em;margin:0 0 8px;font-weight:700}
+section > .lede{color:var(--dim);max-width:660px;margin:0 0 32px;font-size:15px}
+h3{font-size:15px;margin:34px 0 10px;font-weight:650;letter-spacing:-.01em}
+h3:first-of-type{margin-top:0}
+p{max-width:680px}
+
+/* ---------- pipeline ---------- */
+.pipe{display:flex;flex-direction:column;gap:0;margin:8px 0 6px}
+.stage{display:grid;grid-template-columns:42px 1fr auto;gap:16px;align-items:center;
+  padding:13px 16px;background:var(--panel);border:1px solid var(--line);
+  border-radius:8px;margin-bottom:8px;cursor:pointer;transition:.14s}
+.stage:hover{border-color:var(--line2);background:var(--panel2)}
+.stage.sel{border-color:var(--acc);background:var(--panel2)}
+.stage .n{font:12px var(--mono);color:var(--acc);text-align:center;
+  background:rgba(88,166,255,.1);border-radius:6px;padding:5px 0}
+.stage .t{font-weight:600;font-size:14px}
+.stage .t small{display:block;color:var(--dimmer);font-weight:400;font-size:12.5px;
+  font-family:var(--mono);margin-top:1px}
+.stage .cmd{font:11.5px var(--mono);color:var(--dim);background:var(--bg);
+  border:1px solid var(--line);padding:3px 9px;border-radius:5px;white-space:nowrap}
+
+/* ---------- tables ---------- */
+table{width:100%;border-collapse:collapse;font-size:13px;margin:14px 0}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);
+  vertical-align:top}
+th{color:var(--dimmer);font-weight:500;font-size:10.5px;text-transform:uppercase;
+  letter-spacing:.06em;white-space:nowrap}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--mono);
+  font-size:12.5px}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:rgba(255,255,255,.018)}
+code{font:12.5px var(--mono);background:var(--panel2);padding:1.5px 5px;border-radius:4px;
+  color:#c9d6e6;border:1px solid var(--line)}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+  padding:16px 18px;overflow-x:auto;font:12.5px/1.7 var(--mono);color:#c2cfe0;margin:14px 0}
+pre .c{color:var(--dimmer)}
+pre .k{color:var(--acc2)}
+pre .v{color:var(--ok)}
+pre .e{color:var(--bad)}
+
+/* ---------- verdict ---------- */
+.verdict{border:1px solid rgba(248,81,73,.4);background:rgba(248,81,73,.06);
+  border-radius:10px;padding:26px 28px;margin:26px 0}
+.verdict .vt{font:11px var(--mono);color:var(--bad);text-transform:uppercase;
+  letter-spacing:.12em;margin-bottom:8px}
+.verdict .vh{font-size:21px;font-weight:700;margin:0 0 6px;letter-spacing:-.02em}
+.verdict p{color:var(--dim);margin:0;max-width:620px}
+
+.pill{font:11px var(--mono);padding:1px 8px;border-radius:999px;white-space:nowrap}
+.pill.pass{background:rgba(63,185,80,.14);color:var(--ok);border:1px solid rgba(63,185,80,.35)}
+.pill.fail{background:rgba(248,81,73,.14);color:var(--bad);border:1px solid rgba(248,81,73,.35)}
+
+/* ---------- grid cards ---------- */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;
+  margin:18px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+.card .k{font:10.5px var(--mono);color:var(--dimmer);text-transform:uppercase;
+  letter-spacing:.06em;margin-bottom:6px}
+.card .v{font-size:21px;font-weight:650;font-variant-numeric:tabular-nums;
+  letter-spacing:-.02em}
+.card .d{font-size:12.5px;color:var(--dim);margin-top:4px}
+.card.bad .v{color:var(--bad)}
+.card.warn .v{color:var(--warn)}
+.card.ok .v{color:var(--ok)}
+
+/* ---------- bug list ---------- */
+.bug{border-left:2px solid var(--line2);padding:2px 0 2px 18px;margin:0 0 22px}
+.bug:hover{border-left-color:var(--warn)}
+.bug .bh{font-weight:650;font-size:14.5px;margin-bottom:3px}
+.bug .bm{font:11px var(--mono);color:var(--dimmer);margin-bottom:6px}
+.bug p{margin:0;color:var(--dim);font-size:13.5px}
+.bug .fix{color:var(--ok);font-size:13px;margin-top:5px;font-family:var(--mono)}
+
+/* ---------- spinner / note ---------- */
+.note{border-left:3px solid var(--warn);background:rgba(210,153,34,.06);
+  padding:12px 16px;border-radius:0 6px 6px 0;color:var(--dim);font-size:13.5px;
+  margin:16px 0;max-width:680px}
+.note strong{color:var(--warn)}
+footer{padding:40px 56px;color:var(--dimmer);font-size:12.5px;text-align:center;
+  border-top:1px solid var(--line)}
+
+@media(max-width:900px){
+  .wrap{grid-template-columns:1fr}
+  nav{position:static;height:auto;border-right:none;border-bottom:1px solid var(--line);
+    display:flex;gap:6px;overflow-x:auto;padding:14px}
+  nav ol{display:flex;gap:6px}
+  nav .sub,nav .brand{display:none}
+  nav a{white-space:nowrap;border-left:none;border-bottom:2px solid transparent}
+  nav a.on{border-left:none;border-bottom-color:var(--acc)}
+  .hero,section,footer{padding:36px 22px}
+  .hero h1{font-size:29px}
+  .stage{grid-template-columns:34px 1fr}
+  .stage .cmd{display:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <div class="brand">bitget-<span>signal</span>-bot</div>
+  <div class="sub">product tour</div>
+  <ol id="navlist">
+    <li><a href="#what" class="on">What it is</a></li>
+    <li><a href="#pipeline">The pipeline</a></li>
+    <li><a href="#data">Data layer</a></li>
+    <li><a href="#backtest">Backtesting</a></li>
+    <li><a href="#validate">Validation</a></li>
+    <li><a href="#gate">The gate</a></li>
+    <li><a href="#result">The verdict</a></li>
+    <li><a href="#scanner">Scanning</a></li>
+    <li><a href="#bugs">Bugs found</a></li>
+    <li><a href="#truth">What it can't do</a></li>
+  </ol>
+</nav>
+<main>
+
+<div class="hero">
+  <h1>A signal bot that<br><em>refuses to lie</em> to you.</h1>
+  <p>It downloads Bitget market data, backtests five strategies, validates them
+     out-of-sample, and then applies a gate so strict it almost never approves anything.</p>
+  <p>That last part is the product.</p>
+  <div class="tags">
+    <span class="tag bad">notify-only</span>
+    <span class="tag bad">never places orders</span>
+    <span class="tag">public data only</span>
+    <span class="tag ok">290 tests</span>
+    <span class="tag">python 3.11+</span>
+  </div>
+</div>
+
+<!-- ============ 1 ============ -->
+<section id="what">
+  <div class="eyebrow">01 — Orientation</div>
+  <h2>What it actually does</h2>
+  <p class="lede">Most trading bots are built to produce signals. This one is built to
+     produce <em>evidence</em>, and to stay silent when the evidence isn't there.</p>
+
+  <div class="grid">
+    <div class="card"><div class="k">Buys and sells</div><div class="v">0</div>
+      <div class="d">No order-execution code exists in the repo</div></div>
+    <div class="card"><div class="k">Trading API keys</div><div class="v">0</div>
+      <div class="d">Only public market-data endpoints are called</div></div>
+    <div class="card bad"><div class="k">Gate approvals on BTC</div><div class="v">0</div>
+      <div class="d">Refused on 6 of 12 criteria</div></div>
+    <div class="card"><div class="k">Configurations searched</div><div class="v">632</div>
+      <div class="d">Every one counted against the result</div></div>
+  </div>
+
+  <h3>The core claim</h3>
+  <p>If you search 632 strategy configurations and keep the best one, its in-sample
+     result is meaningless — you've simply selected noise. So every number the gate
+     uses is either an <strong>out-of-sample</strong> measurement or a
+     <strong>confidence bound</strong>, and the multiple-testing penalty is applied
+     explicitly.</p>
+
+  <pre><span class="c">$ bot gate --symbol BTCUSDT --timeframe 1D</span>
+<span class="e">REFUSED</span> — win_rate_wilson_lower=0.3037; profit_factor_lower=0.721;
+          current_regime_works=bear; parameter_robustness=False;
+          deflated_sharpe=0.010</pre>
+
+  <div class="note">
+    <strong>Expect this output.</strong> A gate that approves often is not strict,
+    it's decorative. Zero approvals on a liquid major is the system working.
+  </div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section id="pipeline">
+  <div class="eyebrow">02 — Architecture</div>
+  <h2>Seven stages, one direction</h2>
+  <p class="lede">Data flows down. Nothing downstream can reach back up and change
+     what came before it — that's what keeps the out-of-sample record honest.</p>
+
+  <div class="pipe" id="pipe">
+    <div class="stage sel" data-go="#data">
+      <div class="n">1</div>
+      <div class="t">Data layer<small>discover · sync · validate quality</small></div>
+      <div class="cmd">bot data sync</div>
+    </div>
+    <div class="stage" data-go="#backtest">
+      <div class="n">2</div>
+      <div class="t">Strategies + backtester<small>5 strategies · long &amp; short · costs on</small></div>
+      <div class="cmd">bot backtest</div>
+    </div>
+    <div class="stage" data-go="#validate">
+      <div class="n">3</div>
+      <div class="t">Walk-forward validation<small>train on the past · measure on the future</small></div>
+      <div class="cmd">bot validate</div>
+    </div>
+    <div class="stage" data-go="#gate">
+      <div class="n">4</div>
+      <div class="t">Statistical gate<small>12 criteria · all must pass</small></div>
+      <div class="cmd">bot gate</div>
+    </div>
+    <div class="stage" data-go="#scanner">
+      <div class="n">5</div>
+      <div class="t">Live scanner<small>registry-approved strategies only</small></div>
+      <div class="cmd">bot scan</div>
+    </div>
+    <div class="stage" data-go="#scanner">
+      <div class="n">6</div>
+      <div class="t">Paper tracking<small>did the alert actually work?</small></div>
+      <div class="cmd">bot track</div>
+    </div>
+    <div class="stage" data-go="#bugs">
+      <div class="n">7</div>
+      <div class="t">Drift detection<small>auto-disable when live breaks</small></div>
+      <div class="cmd">bot report-live</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section id="data">
+  <div class="eyebrow">03 — Stage one</div>
+  <h2>Data layer</h2>
+  <p class="lede">You can't measure an edge on data you don't trust. This stage
+     downloads, stores, and then audits itself.</p>
+
+  <h3>Symbols are discovered, never assumed</h3>
+  <p>Bitget exposes <code>isReality</code>, <code>instrumentType</code> and
+     <code>marketRegion</code> per instrument. Tokenised stocks are detected at
+     runtime rather than hardcoded, because the tradable set changes without notice.</p>
+
+  <table>
+    <thead><tr><th>Asset class</th><th class="num">Instruments</th><th>Detection rule</th></tr></thead>
+    <tbody>
+      <tr><td>Tokenised stock</td><td class="num">2,784</td><td><code>isReality=yes</code> + type <code>stock</code></td></tr>
+      <tr><td>Crypto</td><td class="num">557</td><td>type <code>crypto</code></td></tr>
+      <tr><td>ETF</td><td class="num">306</td><td>type <code>etf</code> — checked <em>before</em> reality</td></tr>
+      <tr><td>Commodity</td><td class="num">2</td><td>type <code>metal</code></td></tr>
+    </tbody>
+  </table>
+  <div class="note">
+    <strong>Ordering matters.</strong> Every ETF pair is also flagged
+    <code>isReality=yes</code>. Checking reality first would have mislabelled all 306
+    ETFs as stocks. Caught by a test, not by inspection.
+  </div>
+
+  <h3>History depth, measured on your machine</h3>
+  <table>
+    <thead><tr><th>Series</th><th class="num">Bars</th><th>Coverage</th><th class="num">Gaps</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr><td>SPOT/BTCUSDT 1D</td><td class="num">3,054</td><td>2018-07 → now</td><td class="num" style="color:var(--ok)">0</td><td>8+ years</td></tr>
+      <tr><td>SPOT/BTCUSDT 4H</td><td class="num">18,326</td><td>2018-07 → now</td><td class="num" style="color:var(--ok)">0</td><td>—</td></tr>
+      <tr><td>USDT-FUTURES/BTCUSDT 1D</td><td class="num">2,704</td><td>2019-07 → now</td><td class="num" style="color:var(--ok)">0</td><td>—</td></tr>
+      <tr><td>SPOT/RCVCOUSDT 1D</td><td class="num">38</td><td>2026-10 → now</td><td class="num">6</td><td>session hours only</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Three real data-loss bugs, found by running it</h3>
+  <p>Not hypotheticals — these were in my own first implementation, and each has a
+     regression test that fails if reintroduced.</p>
+  <table>
+    <thead><tr><th>Bug</th><th>Effect</th><th>Cause</th></tr></thead>
+    <tbody>
+      <tr><td>One page per window</td><td>100 of 540 bars stored</td>
+          <td>90-day 4H window needs 6 pages of 100</td></tr>
+      <tr><td><code>endTime</code> is exclusive</td><td><strong>177 phantom gaps</strong> in 178 pages</td>
+          <td>Resuming at <code>oldest − interval</code> skips one bar</td></tr>
+      <tr><td>Endpoint seam</td><td>exactly one bar lost</td>
+          <td><code>candles</code> treats <code>startTime</code> as exclusive</td></tr>
+    </tbody>
+  </table>
+  <pre><span class="c"># after the fix, verified against the live API</span>
+SPOT/BTCUSDT 4H: bars=18326 gaps=<span class="v">0</span>  from 2018-07-24</pre>
+</section>
+
+<!-- ============ 4 ============ -->
+<section id="backtest">
+  <div class="eyebrow">04 — Stage two</div>
+  <h2>Backtesting</h2>
+  <p class="lede">Five strategies, each implementing long <em>and</em> short, run
+     through an engine built around one rule: a signal can never fill on the bar that
+     produced it.</p>
+
+  <h3>The engine is hand-written, on purpose</h3>
+  <p>Both popular libraries were rejected for concrete reasons:</p>
+  <div class="grid">
+    <div class="card"><div class="k">vectorbt</div><div class="v" style="font-size:15px">Rejected</div>
+      <div class="d">No funding accrual; ~40 transitive deps including numba</div></div>
+    <div class="card"><div class="k">backtesting.py</div><div class="v" style="font-size:15px">Rejected</div>
+      <div class="d">No funding accrual; intrabar precedence not guaranteed</div></div>
+    <div class="card"><div class="k">Own engine</div><div class="v" style="font-size:15px;color:var(--ok)">Used</div>
+      <div class="d">Funding, explicit exit priority, testable</div></div>
+  </div>
+
+  <h3>Execution rules, each one tested</h3>
+  <pre><span class="k">signal at bar t</span>  →  fills at <span class="v">bar t+1 open</span>   <span class="c"># never the signal bar</span>
+<span class="k">stop &amp; target</span>  →  checked on high/low, later bars only
+<span class="k">both in one bar</span> →  <span class="e">stop wins</span>            <span class="c"># pessimistic default</span>
+<span class="k">gap through stop</span> →  fills at the <span class="e">open</span>, worse than stop
+<span class="k">costs</span>          →  fee + slippage both legs, funding per bar on perps
+<span class="k">ATR unknown</span>    →  <span class="e">no position</span>            <span class="c"># no honest stop exists</span></pre>
+
+  <h3>In-sample sweep — explicitly not evidence</h3>
+  <table>
+    <thead><tr><th>Strategy</th><th class="num">Trades</th><th class="num">Win %</th>
+      <th class="num">PF</th><th class="num">Exp R</th><th class="num">Max DD</th></tr></thead>
+    <tbody>
+      <tr><td>ema_cross (8/34)</td><td class="num">212</td><td class="num">41.5</td>
+          <td class="num">1.68</td><td class="num">+0.29</td><td class="num">69.2%</td></tr>
+      <tr><td>ema_cross (12/34)</td><td class="num">208</td><td class="num">41.3</td>
+          <td class="num">1.67</td><td class="num">+0.29</td><td class="num">56.5%</td></tr>
+      <tr><td>bollinger</td><td class="num">75</td><td class="num">40.0</td>
+          <td class="num">2.57</td><td class="num">+0.27</td><td class="num">38.0%</td></tr>
+    </tbody>
+  </table>
+  <div class="note">
+    Look at that <strong>69% max drawdown</strong>. This is the whole argument for the
+    next stage: an in-sample curve that looks like a 1.68 profit factor also contains
+    a two-thirds equity collapse. Only out-of-sample testing tells you which part is real.
+  </div>
+</section>
+
+<!-- ============ 5 ============ -->
+<section id="validate">
+  <div class="eyebrow">05 — Stage three</div>
+  <h2>Validation: the part that matters</h2>
+  <p class="lede">Tune on one window. Measure on the next, unseen one. Stitch the
+     test segments together and that is your only honest estimate.</p>
+
+  <div class="grid">
+    <div class="card"><div class="k">Walk-forward folds</div><div class="v">8</div>
+      <div class="d">train 1000 / test 250 / step 250 bars</div></div>
+    <div class="card"><div class="k">OOS trades</div><div class="v">79</div>
+      <div class="d">concatenated test-segment record</div></div>
+    <div class="card bad"><div class="k">Deflated Sharpe</div><div class="v">0.010</div>
+      <div class="d">after 632 trials — indistinguishable from luck</div></div>
+    <div class="card warn"><div class="k">Wilson lower bound</div><div class="v">30.4%</div>
+      <div class="d">40.5% observed, 95% CI 30.4–51.5%</div></div>
+  </div>
+
+  <h3>Four checks beyond a simple backtest</h3>
+  <table>
+    <thead><tr><th>Check</th><th>What it catches</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>Walk-forward</td><td>Parameters tuned on the data they're scored on</td>
+          <td>8 folds, 79 OOS trades</td></tr>
+      <tr><td>Parameter robustness</td><td>A lone lucky spike in a noise landscape</td>
+          <td><span class="pill fail">3/3 — too few to judge</span></td></tr>
+      <tr><td>Monte Carlo</td><td>Sequence risk (losses arriving early)</td>
+          <td>p95 drawdown 13.4%</td></tr>
+      <tr><td>Regime split</td><td>An edge that only works in a bull market</td>
+          <td>2 of 3 regimes positive</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Why the win rate is quoted as 30–51%, not 40.5%</h3>
+  <p>40.5% is what happened. The Wilson interval is what you can <em>conclude</em>.
+     With 79 trades, the honest statement is "somewhere between 30% and 52%", and the
+     gate deliberately uses the <strong>lower</strong> bound.</p>
+  <pre>70 wins / 100 trades  →  Wilson 95% = <span class="v">60.4%</span> – 78.1%
+<span class="c"># a "70% win rate" is real, and it still fails a 0.70 lower-bound gate</span></pre>
+  <div class="note">
+    This is the single most important number in the project. Quoting "70% win rate"
+    is true and misleading. The gate refuses it because the confidence interval says
+    the true rate could be 60%.
+  </div>
+</section>
+
+<!-- ============ 6 ============ -->
+<section id="gate">
+  <div class="eyebrow">06 — Stage four</div>
+  <h2>The gate</h2>
+  <p class="lede">Twelve criteria. All of them required. There is no score, no
+     weighting, and no way to trade a failing condition off against a passing one.</p>
+
+  <table>
+    <thead><tr><th>Criterion</th><th>Requires</th><th class="num">Observed</th><th>Result</th></tr></thead>
+    <tbody id="gatebody">
+      <tr><td>Out-of-sample trades</td><td>≥ 100</td><td class="num">79</td>
+          <td><span class="pill fail">FAIL</span></td></tr>
+      <tr><td>Win rate (Wilson lower)</td><td>≥ 0.70</td><td class="num">0.304</td>
+          <td><span class="pill fail">FAIL</span></td></tr>
+      <tr><td>Expectancy after costs</td><td>&gt; 0</td><td class="num">+0.098R</td>
+          <td><span class="pill pass">PASS</span></td></tr>
+      <tr><td>Profit factor (bootstrap lower)</td><td>≥ 1.30</td><td class="num">0.721</td>
+          <td><span class="pill fail">FAIL</span></td></tr>
+      <tr><td>Reward / risk</td><td>≥ 0.50</td><td class="num">2.00</td>
+          <td><span class="pill pass">PASS</span></td></tr>
+      <tr><td>Realised drawdown</td><td>≤ 25%</td><td class="num">5.4%</td>
+          <td><span class="pill pass">PASS</span></td></tr>
+      <tr><td>Monte Carlo p95 drawdown</td><td>≤ 25%</td><td class="num">13.4%</td>
+          <td><span class="pill pass">PASS</span></td></tr>
+      <tr><td>Positive regimes</td><td>≥ 2 of 3</td><td class="num">2</td>
+          <td><span class="pill pass">PASS</span></td></tr>
+      <tr><td>Current regime works</td><td>profitable today</td><td class="num">bear</td>
+          <td><span class="pill fail">FAIL</span></td></tr>
+      <tr><td>Parameter robustness</td><td>plateau</td><td class="num">3/3 neighbours</td>
+          <td><span class="pill fail">FAIL</span></td></tr>
+      <tr><td>Deflated Sharpe</td><td>≥ 0.95</td><td class="num">0.010</td>
+          <td><span class="pill fail">FAIL</span></td></tr>
+      <tr><td>History length</td><td>≥ 730 days</td><td class="num">3,053</td>
+          <td><span class="pill pass">PASS</span></td></tr>
+    </tbody>
+  </table>
+
+  <h3>Two refusals worth understanding</h3>
+  <p><strong>"3/3 neighbours profitable" still fails.</strong> The chosen config sits
+     at the edge of its grid, so only three neighbours exist. Three is not enough to
+     distinguish a plateau from a spike — the gate calls it
+     <em>unverified</em> rather than passing it on thin evidence.</p>
+
+  <p><strong>"Current regime: bear" fails.</strong> The strategy loses money in bear
+     markets, and today is a bear market. Agreeing with the backtest is not enough;
+     the alert is refused because the present conditions are one of the known-bad ones.</p>
+</section>
+
+<!-- ============ 7 ============ -->
+<section id="result">
+  <div class="eyebrow">07 — Outcome</div>
+  <h2>The verdict</h2>
+
+  <div class="verdict">
+    <div class="vt">Gate decision</div>
+    <div class="vh">REFUSED — 6 of 12 criteria failed</div>
+    <p>On 8 years of BTC daily data, across 632 searched configurations, the best
+       out-of-sample result is statistically indistinguishable from selecting noise.
+       The bot therefore emits no signals for this symbol, and says so.</p>
+  </div>
+
+  <div class="grid">
+    <div class="card bad"><div class="k">Deflated Sharpe</div><div class="v">0.010</div>
+      <div class="d">P(result beats selection) = 1%</div></div>
+    <div class="card"><div class="k">Trials</div><div class="v">632</div>
+      <div class="d">honestly counted, per fold</div></div>
+    <div class="card"><div class="k">In-sample PF</div><div class="v">1.68</div>
+      <div class="d">what the marketing page would show</div></div>
+    <div class="card bad"><div class="k">OOS PF (lower bound)</div><div class="v">0.72</div>
+      <div class="d">what actually survives</div></div>
+  </div>
+
+  <p style="margin-top:24px">The gap between <strong>1.68</strong> and
+     <strong>0.72</strong> is the entire reason this project exists. A simpler tool
+     reports the first number and calls it an edge.</p>
+</section>
+
+<!-- ============ 8 ============ -->
+<section id="scanner">
+  <div class="eyebrow">08 — Stages five to seven</div>
+  <h2>Scanning, tracking, drift</h2>
+  <p class="lede">Because the gate refused, the scanner currently has nothing to do.
+     That is the correct end state. The plumbing still works — proven with a
+     throwaway registry.</p>
+
+  <h3>Dry-run replay and live scan share one function</h3>
+  <p>The spec asks that a dry run produce the same alerts a live run would. That's
+     only meaningful if there is one implementation, so both paths call
+     <code>evaluate_strategy()</code>.</p>
+  <pre><span class="c">$ # proof, against a temporary registry</span>
+[replay]   16 setup(s) over 500 bars
+[dispatch] sent=16 suppressed=0
+[dedupe]   second run sent=0 suppressed=16   <span class="v"># dedupe verified</span>
+[track]    resolved: {'stop': 7, 'target': 8, 'timeout': 1}
+[live]     closed=16, live_win%=56.2, backtest_lo=71.0 → <span class="k">insufficient</span></pre>
+
+  <div class="note">
+    That last line is the drift logic being careful: live win rate (56%) <em>is</em>
+    below the backtest lower bound (71%), but 16 trades is under the 20-trade
+    threshold, so the verdict is <strong>insufficient</strong> — not
+    <em>auto-disable</em>. A weaker implementation would have killed the strategy on a
+    16-trade sample.
+  </div>
+
+  <h3>What an alert contains</h3>
+  <pre><span class="v">SHORT</span> BTCUSDT (1D) — ema_cross
+Entry reference: 111,599.94
+Stop-loss:       116,420.71
+Take-profit:     101,958.40
+
+Current regime:  bear
+OOS trades:      150
+OOS win rate:    72.0% (95% CI 71.0-83.0%)
+Expectancy:      +0.250 R per trade
+Profit factor:   1.80
+Deflated Sharpe: 0.970
+Validated on:    150 trades over 2000 days of history
+
+<span class="c">Historical out-of-sample estimate. Not a guarantee.</span></pre>
+  <p>That disclaimer is not decoration — it is asserted by a test on every formatted
+     alert, so it cannot be edited out silently.</p>
+</section>
+
+<!-- ============ 9 ============ -->
+<section id="bugs">
+  <div class="eyebrow">09 — Engineering</div>
+  <h2>Six bugs I found by running it</h2>
+  <p class="lede">Every one of these was in my own code, and every one produced a
+     plausible-looking wrong answer. Each now has a test that fails if reintroduced.</p>
+
+  <div class="bug">
+    <div class="bh">Monte Carlo reported a 101.7% drawdown</div>
+    <div class="bm">statistics</div>
+    <p>I compounded raw price returns, implicitly betting the whole account on every
+       trade. Reported <strong>100% ruin probability</strong> for a strategy whose real
+       path drawdown was 6%.</p>
+    <div class="fix">⊘ fixed: fixed-fractional R sizing at 1% risk per trade</div>
+  </div>
+
+  <div class="bug">
+    <div class="bh">The Deflated Sharpe returned 1.0 for everything</div>
+    <div class="bm">statistics</div>
+    <p>I fed it an annualised Sharpe, which made the selection penalty vanish. The
+       multiple-testing control was silently disabled — the worst kind of bug, because
+       the output looked <em>better</em>.</p>
+    <div class="fix">⊘ fixed: per-trade Sharpe, documented and tested</div>
+  </div>
+
+  <div class="bug">
+    <div class="bh">177 phantom gaps in 178 pages</div>
+    <div class="bm">data</div>
+    <p>Bitget's <code>endTime</code> is exclusive. Resuming at
+       <code>oldest − interval</code> skipped exactly one bar per page.</p>
+    <div class="fix">⊘ fixed: resume at <code>oldest</code> → gaps 177 → 0</div>
+  </div>
+
+  <div class="bug">
+    <div class="bh">Train selection reused the OOS threshold</div>
+    <div class="bm">validation</div>
+    <p>Requiring 100 trades in a 1000-bar train window starved selection, producing
+       <strong>zero</strong> out-of-sample trades and an all-zero report that looked
+       like a strategy verdict.</p>
+    <div class="fix">⊘ fixed: <code>min_train_trades=10</code>, separate from OOS 100</div>
+  </div>
+
+  <div class="bug">
+    <div class="bh">"1/1 neighbours profitable — PASS"</div>
+    <div class="bm">gate</div>
+    <p>A config at the grid edge has one neighbour. Passing it was the gate giving a
+       free pass to the exact thing robustness checks exist to catch.</p>
+    <div class="fix">⊘ fixed: requires ≥ 4 neighbours, else UNVERIFIED</div>
+  </div>
+
+  <div class="bug">
+    <div class="bh">The published repo was missing the command</div>
+    <div class="bm">release</div>
+    <p>I committed the dashboard modules but not the CLI wiring, so the pushed tree
+       had the feature with no way to invoke it. It worked locally.</p>
+    <div class="fix">⊘ fixed: verify the pushed tree, not the working copy</div>
+  </div>
+</section>
+
+<!-- ============ 10 ============ -->
+<section id="truth">
+  <div class="eyebrow">10 — Limitations</div>
+  <h2>What it cannot do</h2>
+  <p class="lede">Stated plainly, because a tool that hides its limits is asking to be
+     trusted past its evidence.</p>
+
+  <table>
+    <thead><tr><th>Limitation</th><th>Consequence</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Funding history is 90 days</strong></td>
+          <td>Multi-year perpetual funding cannot be reconstructed from the public API.
+              Disclosed wherever funding-adjusted results appear.</td></tr>
+      <tr><td><strong>Tokenised stocks are weeks old</strong></td>
+          <td>RCVCOUSDT has 38 daily bars. The 100-trade gate is arithmetically
+              unreachable, so they are flagged low-confidence rather than loosened.</td></tr>
+      <tr><td><strong>Five strategies is not a search</strong></td>
+          <td>If no edge exists in these five families on this symbol, the answer is
+              "no", not "keep digging until something passes".</td></tr>
+      <tr><td><strong>Historical ≠ predictive</strong></td>
+          <td>Every output is a historical out-of-sample estimate. That is the
+              strongest claim the data supports.</td></tr>
+      <tr><td><strong>No leverage or portfolio logic</strong></td>
+          <td>One position at a time per strategy. Correlation and sizing across
+              symbols are out of scope.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="verdict" style="border-color:rgba(88,166,255,.35);background:rgba(88,166,255,.05)">
+    <div class="vt" style="color:var(--acc)">The design principle</div>
+    <div class="vh" style="color:var(--txt)">Silence is a valid output.</div>
+    <p>Zero alerts is not a failure mode to be tuned away. It is the system telling you
+       that after 632 attempts, on this symbol, at this timeframe, it found nothing it
+       can defend. Ignoring that is how people lose money.</p>
+  </div>
+</section>
+
+<footer>
+  bitget-signal-bot · 290 tests · 21 commits<br>
+  Notify-only: no order-execution code exists in this repository.<br>
+  All figures above are real outputs from this machine, 2026-12-03.
+</footer>
+</main>
+</div>
+<script>
+(function(){
+  // Section nav highlighting without scroll listeners on every frame.
+  const links = [...document.querySelectorAll('#navlist a')];
+  const byId = new Map(links.map(a => [a.getAttribute('href').slice(1), a]));
+  const sections = [...document.querySelectorAll('section[id]')];
+
+  function setActive(id){
+    links.forEach(a => a.classList.toggle('on', a === byId.get(id)));
+  }
+
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(entries => {
+      // Pick the entry closest to the top that is still intersecting.
+      const visible = entries.filter(e => e.isIntersecting)
+        .sort((a,b) => a.boundingClientRect.top - b.boundingClientRect.top);
+      if (visible.length) setActive(visible[0].target.id);
+    }, {rootMargin: '-15% 0px -70% 0px', threshold: 0});
+    sections.forEach(s => io.observe(s));
+  }
+
+  // Pipeline stages jump to their section and show selection.
+  document.querySelectorAll('.stage').forEach(stage => {
+    stage.addEventListener('click', () => {
+      document.querySelectorAll('.stage').forEach(s => s.classList.remove('sel'));
+      stage.classList.add('sel');
+      const go = stage.dataset.go;
+      if (go) document.querySelector(go)?.scrollIntoView({behavior:'smooth'});
+    });
+  });
+
+  // Animate the gate rows in when the table scrolls into view.
+  const gateRows = [...document.querySelectorAll('#gatebody tr')];
+  gateRows.forEach((r,i) => {
+    r.style.opacity = '0';
+    r.style.transform = 'translateY(4px)';
+    r.style.transition = 'opacity .3s ease ' + (i*35) + 'ms, transform .3s ease ' + (i*35) + 'ms';
+  });
+  const gateBody = document.getElementById('gatebody');
+  if (gateBody && 'IntersectionObserver' in window) {
+    const once = new IntersectionObserver((entries, obs) => {
+      if (entries.some(e => e.isIntersecting)) {
+        gateRows.forEach(r => { r.style.opacity = '1'; r.style.transform = 'none'; });
+        obs.disconnect();
+      }
+    }, {threshold: 0.15});
+    once.observe(gateBody);
+  } else {
+    gateRows.forEach(r => { r.style.opacity = '1'; r.style.transform = 'none'; });
+  }
+})();
+</script>
+</body>
+</html>

@@ -36,10 +36,11 @@ class DashboardServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, *, state_factory, reports_dir: Path) -> None:
+    def __init__(self, address, *, state_factory, reports_dir: Path, docs_dir: Path) -> None:
         super().__init__(address, DashboardHandler)
         self.state_factory = state_factory
         self.reports_dir = Path(reports_dir).resolve()
+        self.docs_dir = Path(docs_dir).resolve()
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -83,7 +84,22 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self._serve_report(path.removeprefix("/reports/"))
             return
 
+        if path in {"/tour", "/tour.html"}:
+            self._serve_tour()
+            return
+
         self._text(HTTPStatus.NOT_FOUND, "not found")
+
+    def _serve_tour(self) -> None:
+        """Serve the static product tour from docs/.
+
+        Read from a fixed path with no user input, so there is nothing to traverse.
+        """
+        tour = self.server.docs_dir / "tour.html"
+        if not tour.is_file():
+            self._text(HTTPStatus.NOT_FOUND, "tour not found")
+            return
+        self._send(HTTPStatus.OK, tour.read_bytes(), "text/html; charset=utf-8")
 
     def _serve_report(self, raw_name: str) -> None:
         name = unquote(raw_name)
@@ -117,11 +133,17 @@ def serve(
     *,
     state_factory,
     reports_dir: Path,
+    docs_dir: Path | None = None,
     host: str = "127.0.0.1",
     port: int = 8765,
 ) -> ThreadingHTTPServer:
     """Create (but do not start) the server, so callers control the lifecycle."""
-    return DashboardServer((host, port), state_factory=state_factory, reports_dir=reports_dir)
+    return DashboardServer(
+        (host, port),
+        state_factory=state_factory,
+        reports_dir=reports_dir,
+        docs_dir=docs_dir or Path("docs"),
+    )
 
 
 def serve_in_background(server: ThreadingHTTPServer) -> threading.Thread:

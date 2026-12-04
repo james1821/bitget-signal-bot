@@ -80,6 +80,7 @@ max-width:1500px;margin:0 auto}
   <span class="badge warn">notify-only</span>
   <span class="badge">never places orders</span>
   <span class="spacer"></span>
+  <a href="/tour" target="_blank" style="font-size:13px">How it works →</a>
   <span class="muted" id="generated"></span>
   <button id="refresh">Refresh</button>
 </header>
