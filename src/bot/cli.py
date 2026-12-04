@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import sys
 import time
+import webbrowser
 from datetime import timedelta
 from pathlib import Path
 from typing import Annotated
@@ -49,6 +51,8 @@ from bot.strategies import all_candidates
 from bot.validation.pipeline import validate as run_validation
 from bot.validation.report import write_report
 from bot.validation.walkforward import WalkForwardConfig
+from bot.web.server import default_state_factory
+from bot.web.server import serve as serve_dashboard
 
 REGISTRY_PATH = Path("data/registry.sqlite")
 
@@ -1042,6 +1046,53 @@ def serve(
         scheduler.start()
     except KeyboardInterrupt:
         console.print("stopped")
+
+
+@app.command()
+def dashboard(
+    port: Annotated[int, typer.Option("--port", help="Local port to serve on.")] = 8765,
+    host: Annotated[
+        str,
+        typer.Option("--host", help="Bind address. Default is localhost only."),
+    ] = "127.0.0.1",
+    open_browser: Annotated[
+        bool, typer.Option("--open/--no-open", help="Open the page in a browser.")
+    ] = True,
+    config_path: Annotated[Path, typer.Option("--config")] = Path("config/config.yaml"),
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Serve a read-only local dashboard for the registry, data and reports.
+
+    GET only: it cannot scan, approve or trade. Safe to leave open in a tab.
+    """
+    _setup_logging(verbose)
+    cfg = load_config(config_path)
+
+    server = serve_dashboard(
+        state_factory=default_state_factory(
+            registry_url=f"sqlite:///{REGISTRY_PATH}",
+            data_root=cfg.data.root,
+            reports_dir=Path("reports"),
+        ),
+        reports_dir=Path("reports"),
+        host=host,
+        port=port,
+    )
+    url = f"http://{host}:{port}/"
+    console.print(f"Dashboard on [bold]{url}[/bold]  (GET only, read-only)")
+    console.print("[dim]Ctrl+C to stop.[/dim]")
+
+    if open_browser:
+        # A headless machine has no browser; that must not kill the server.
+        with contextlib.suppress(Exception):
+            webbrowser.open(url)
+
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        console.print("\nstopped")
+    finally:
+        server.server_close()
 
 
 def _instruments_from_disk(root: Path) -> list[tuple[str, str]]:
