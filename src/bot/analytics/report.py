@@ -1,0 +1,315 @@
+"""Backtest analytics for the interactive tester.
+
+Answers four questions about one strategy on one series, from local public data
+only (no network, no credentials):
+
+1. win rate, with a confidence interval rather than a bare percentage
+2. position sizing implied by fixed-fractional risk, and the leverage that implies
+3. how gains and drawdowns scale with leverage, including where it ruins you
+4. the take-profit / stop-loss ratio actually realised
+
+Computed as a pure function of the frame so it can be called from an HTTP handler
+without any risk of mutating state.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from bot.backtest.costs import Costs
+from bot.backtest.runner import run_candidate, warmup_bars
+from bot.strategies import get_strategy
+from bot.strategies.base import Candidate, RiskParams
+from bot.validation.stats import wilson_interval
+
+# Leverage levels shown in the table. Deliberately includes levels that will ruin
+# the account, because the point of the table is to show that cost, not to sell
+# higher leverage.
+LEVERAGE_LEVELS = (1, 2, 3, 5, 10)
+
+
+@dataclass(slots=True)
+class LeverageRow:
+    leverage: float
+    total_return_pct: float
+    max_drawdown_pct: float
+    final_equity: float
+    ruined: bool
+    ruin_trade: int | None = None
+
+    def as_row(self) -> dict[str, Any]:
+        return {
+            "leverage": self.leverage,
+            "total_return_pct": round(self.total_return_pct, 2),
+            "max_drawdown_pct": round(self.max_drawdown_pct, 2),
+            "final_equity": round(self.final_equity, 2),
+            "ruined": self.ruined,
+            "ruin_trade": self.ruin_trade,
+        }
+
+
+@dataclass(slots=True)
+class BacktestReport:
+    symbol: str
+    market: str
+    timeframe: str
+    strategy: str
+    params: dict[str, Any]
+    bars: int
+    trades: int
+    win_rate: float
+    win_rate_lower: float
+    win_rate_upper: float
+    expectancy_r: float
+    profit_factor: float
+    max_drawdown_pct: float
+    total_return_pct: float
+
+    # sizing
+    equity: float
+    risk_pct: float
+    avg_stop_distance_pct: float
+    avg_position_notional: float
+    avg_implied_leverage: float
+    max_implied_leverage: float
+
+    # take-profit / stop-loss
+    tp_sl_ratio: float
+    avg_win_r: float
+    avg_loss_r: float
+
+    leverage: list[LeverageRow] = field(default_factory=list)
+    equity_curve: list[float] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    # Compounded returns across many trades are a mathematical scaling, not a
+    # forecast. Surfaced separately so the UI can label it without burying it.
+    compounding_warning: str = ""
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "symbol": self.symbol,
+            "market": self.market,
+            "timeframe": self.timeframe,
+            "strategy": self.strategy,
+            "params": self.params,
+            "bars": self.bars,
+            "trades": self.trades,
+            "win_rate": round(self.win_rate, 4),
+            "win_rate_lower": round(self.win_rate_lower, 4),
+            "win_rate_upper": round(self.win_rate_upper, 4),
+            "expectancy_r": round(self.expectancy_r, 4),
+            "profit_factor": (
+                None if not np.isfinite(self.profit_factor) else round(self.profit_factor, 3)
+            ),
+            "max_drawdown_pct": round(self.max_drawdown_pct, 2),
+            "total_return_pct": round(self.total_return_pct, 2),
+            "equity": self.equity,
+            "risk_pct": self.risk_pct,
+            "avg_stop_distance_pct": round(self.avg_stop_distance_pct, 4),
+            "avg_position_notional": round(self.avg_position_notional, 2),
+            "avg_implied_leverage": round(self.avg_implied_leverage, 3),
+            "max_implied_leverage": round(self.max_implied_leverage, 3),
+            "tp_sl_ratio": round(self.tp_sl_ratio, 3),
+            "avg_win_r": round(self.avg_win_r, 3),
+            "avg_loss_r": round(self.avg_loss_r, 3),
+            "leverage_table": [row.as_row() for row in self.leverage],
+            "compounding_warning": self.compounding_warning,
+            "equity_curve": self.equity_curve,
+            "notes": self.notes,
+        }
+
+
+def _curve_at_leverage(
+    r_multiples: np.ndarray, *, risk_pct: float, leverage: float, start: float
+) -> tuple[np.ndarray, LeverageRow]:
+    """Compound the trade sequence at a given leverage, with a ruin check.
+
+    Ruin is modelled honestly: if a single trade's loss multiplied by leverage
+    exceeds the remaining equity, the account is gone and no later trade can
+    rescue it. That is why leverage rows past a certain level read as ruined
+    rather than merely negative.
+    """
+    curve = [start]
+    equity = start
+    ruined = False
+    ruin_trade: int | None = None
+
+    for index, r in enumerate(r_multiples):
+        step = float(r) * risk_pct * leverage
+        if step <= -1.0:
+            equity = 0.0
+            curve.append(equity)
+            ruined = True
+            ruin_trade = index + 1
+            # Once ruined, later trades cannot restore capital.
+            curve.extend([0.0] * (len(r_multiples) - index - 1))
+            break
+        equity *= 1.0 + step
+        if equity <= 0:
+            equity = 0.0
+            ruined = True
+            ruin_trade = index + 1
+            curve.extend([0.0] * (len(r_multiples) - index - 1))
+            break
+        curve.append(equity)
+
+    values = np.asarray(curve, dtype="float64")
+    peak = np.maximum.accumulate(values)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        dd = (values - peak) / np.where(peak == 0, np.nan, peak)
+    dd = dd[np.isfinite(dd)]
+    max_dd = float(-dd.min() * 100.0) if dd.size else 0.0
+
+    row = LeverageRow(
+        leverage=leverage,
+        total_return_pct=float((values[-1] / start - 1.0) * 100.0),
+        max_drawdown_pct=max_dd if not ruined else 100.0,
+        final_equity=float(values[-1]),
+        ruined=ruined,
+        ruin_trade=ruin_trade,
+    )
+    return values, row
+
+
+def run_report(
+    frame: pd.DataFrame,
+    *,
+    market: str,
+    symbol: str,
+    timeframe: str,
+    strategy: str,
+    params: dict[str, Any] | None = None,
+    risk: RiskParams | None = None,
+    costs: Costs | None = None,
+    equity: float = 1000.0,
+    risk_pct: float = 0.01,
+    curve_points: int = 300,
+) -> BacktestReport:
+    """Backtest one configuration and return everything the tester displays."""
+    if frame is None or frame.empty:
+        raise ValueError(f"no data for {market}/{symbol} {timeframe}")
+
+    cls = get_strategy(strategy)
+    candidate = Candidate(cls(**(params or {})), risk or RiskParams())
+
+    warm = warmup_bars(candidate)
+    trimmed = frame.iloc[warm:].reset_index(drop=True) if len(frame) > warm else frame.iloc[0:0]
+    if len(trimmed) < 30:
+        raise ValueError("not enough bars after indicator warm-up")
+
+    result = run_candidate(
+        trimmed,
+        candidate,
+        interval=timeframe,
+        costs=costs or Costs(),
+        perp=market != "SPOT",
+    )
+    res = result.result
+    trades = res.trades
+    metrics = res.metrics
+
+    if trades.empty:
+        raise ValueError("this configuration produced no trades on this series")
+
+    r = trades["r_multiple"].to_numpy(dtype="float64")
+    r = r[np.isfinite(r)]
+    wins = int((r > 0).sum())
+    ci = wilson_interval(wins, int(r.size))
+
+    # --- sizing: implied by risking `risk_pct` per 1R against the ATR stop
+    stops = (trades["entry_price"] - trades["stop_price"]).abs()
+    stop_distance_pct = (stops / trades["entry_price"]).replace([np.inf, -np.inf], np.nan).dropna()
+    avg_stop_pct = float(stop_distance_pct.mean()) if len(stop_distance_pct) else 0.0
+    # notional = (risk_pct * equity) / stop_distance_fraction
+    if avg_stop_pct > 0:
+        avg_notional = (risk_pct * equity) / avg_stop_pct
+        avg_lev = avg_notional / equity
+        max_lev = (risk_pct * equity) / float(stop_distance_pct.min()) / equity
+    else:
+        avg_notional = avg_lev = max_lev = 0.0
+
+    # --- leverage table
+    rows: list[LeverageRow] = []
+    base_curve: np.ndarray | None = None
+    for lev in LEVERAGE_LEVELS:
+        values, row = _curve_at_leverage(r, risk_pct=risk_pct, leverage=lev, start=equity)
+        rows.append(row)
+        if lev == 1:
+            base_curve = values
+
+    curve = base_curve if base_curve is not None else np.asarray([equity])
+    if len(curve) > curve_points:
+        step = max(1, len(curve) // curve_points)
+        curve = curve[::step]
+
+    notes: list[str] = []
+    if ci.lower < 0.5 and ci.point < 0.5:
+        notes.append(
+            "Win rate is below 50%: this strategy wins less often than it loses and "
+            "depends on winners being larger than losers."
+        )
+    if metrics.expectancy_r <= 0:
+        notes.append(
+            "Expectancy is negative after costs. Leverage multiplies a loss, so no "
+            "leverage setting makes this profitable."
+        )
+    if any(row.ruined for row in rows):
+        first = next(row for row in rows if row.ruined)
+        notes.append(
+            f"At {first.leverage:g}x leverage a single trade wipes the account "
+            f"(trade #{first.ruin_trade})."
+        )
+
+    # Compounding N trades at a positive expectancy produces exponential-looking
+    # numbers that no one should read as a forecast. State this whenever the
+    # result is large enough to be mistaken for one.
+    best = max((abs(row.total_return_pct) for row in rows), default=0.0)
+    compounding = ""
+    if best > 100:
+        compounding = (
+            f"Returns above are COMPOUNDED across {int(r.size)} trades, so a modest "
+            f"per-trade edge becomes a large percentage. That is arithmetic, not a "
+            f"forecast: it assumes every trade fills at the modelled cost and that "
+            f"the edge persists for all {int(r.size)} trades. Real trading degrades "
+            f"as size grows, and drawdowns of the size shown above are usually "
+            f"abandoned long before the curve recovers."
+        )
+        notes.append(compounding)
+
+    return BacktestReport(
+        symbol=symbol,
+        market=market,
+        timeframe=timeframe,
+        strategy=strategy,
+        params=dict(candidate.strategy.params),
+        bars=len(frame),
+        trades=int(r.size),
+        win_rate=ci.point,
+        win_rate_lower=ci.lower,
+        win_rate_upper=ci.upper,
+        expectancy_r=float(metrics.expectancy_r),
+        profit_factor=float(metrics.profit_factor),
+        # Taken from the 1x leverage row, not from the engine, so that every
+        # return figure on screen uses the same fixed-fractional model. The
+        # engine's own equity assumes full-notional compounding and would show a
+        # different (and incompatible) number under the same label.
+        max_drawdown_pct=float(rows[0].max_drawdown_pct) if rows else 0.0,
+        total_return_pct=float(rows[0].total_return_pct) if rows else 0.0,
+        equity=equity,
+        risk_pct=risk_pct,
+        avg_stop_distance_pct=avg_stop_pct,
+        avg_position_notional=avg_notional,
+        avg_implied_leverage=avg_lev,
+        max_implied_leverage=max_lev,
+        tp_sl_ratio=float(candidate.risk.reward_risk),
+        avg_win_r=float(metrics.avg_win_r),
+        avg_loss_r=float(metrics.avg_loss_r),
+        leverage=rows,
+        equity_curve=[round(float(v), 2) for v in curve],
+        notes=notes,
+        compounding_warning=compounding,
+    )

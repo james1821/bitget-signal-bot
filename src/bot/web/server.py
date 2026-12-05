@@ -6,7 +6,13 @@ surface. It binds to localhost by default.
 
 Hard rules enforced here, because a dashboard that can mutate state is a trading
 interface by accident:
-- GET only. POST/PUT/DELETE/PATCH return 405 and are never routed.
+
+- GET is the only method that can change what you see. Exactly ONE POST route
+  exists: /api/backtest, which runs a pure backtest computation. PUT, DELETE and
+  PATCH return 405, and so does POST on any other path.
+- The tester cannot trade, read credentials, or mutate anything. It does not
+  import bot.execution or TradingSecrets, and a test asserts that import graph
+  stays clean. It writes no files: its only effect is a return value.
 - The only files served are .html/.csv inside the reports directory, resolved
   with Path.resolve() and checked against that directory so `..` cannot escape.
 - No request parameter is ever used to build a path without that check.
@@ -14,6 +20,7 @@ interface by accident:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import threading
@@ -36,11 +43,20 @@ class DashboardServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, *, state_factory, reports_dir: Path, docs_dir: Path) -> None:
+    def __init__(
+        self,
+        address,
+        *,
+        state_factory,
+        reports_dir: Path,
+        docs_dir: Path,
+        data_root: Path,
+    ) -> None:
         super().__init__(address, DashboardHandler)
         self.state_factory = state_factory
         self.reports_dir = Path(reports_dir).resolve()
         self.docs_dir = Path(docs_dir).resolve()
+        self.data_root = Path(data_root).resolve()
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -120,10 +136,77 @@ class DashboardHandler(BaseHTTPRequestHandler):
         content_type = "text/html; charset=utf-8" if candidate.suffix == ".html" else "text/csv"
         self._send(HTTPStatus.OK, candidate.read_bytes(), content_type)
 
-    def _reject(self) -> None:
-        self._text(HTTPStatus.METHOD_NOT_ALLOWED, "dashboard is read-only (GET only)")
+    # ------------------------------------------------------------- compute
 
-    do_POST = do_PUT = do_DELETE = do_PATCH = _reject
+    def _drain_body(self) -> None:
+        """Consume any request body before replying.
+
+        http.server keeps the connection alive per request. Replying without
+        reading the body leaves unread bytes in the socket, which aborts the
+        connection (WinError 10053) instead of delivering the status code, so the
+        client sees a network error rather than the intended 405.
+        """
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if 0 < length <= 64_000:
+            with contextlib.suppress(OSError):
+                self.rfile.read(length)
+
+    def do_POST(self) -> None:
+        """The one write-method route: a pure backtest computation.
+
+        Not a mutation. It cannot trade, read credentials or write files. Kept
+        deliberately narrow: any other POST path is a 405.
+        """
+        path = urlparse(self.path).path
+        if path != "/api/backtest":
+            self._drain_body()
+            self._text(
+                HTTPStatus.METHOD_NOT_ALLOWED,
+                "only POST /api/backtest is available; the dashboard is otherwise read-only",
+            )
+            return
+
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > 64_000:
+            self._text(HTTPStatus.BAD_REQUEST, "request body missing or too large")
+            return
+
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            self._text(HTTPStatus.BAD_REQUEST, "body must be valid JSON")
+            return
+
+        from bot.web import tester
+
+        try:
+            result = tester.handle(payload, data_root=self.server.data_root)
+        except tester.RequestError as exc:
+            self._send(
+                HTTPStatus.BAD_REQUEST,
+                json.dumps({"error": str(exc)}).encode(),
+                "application/json",
+            )
+            return
+        except Exception as exc:
+            logger.exception("tester failed")
+            self._send(
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+                json.dumps({"error": f"backtest failed: {exc}"}).encode(),
+                "application/json",
+            )
+            return
+
+        self._json(result)
+
+    def _reject(self) -> None:
+        self._drain_body()
+        self._text(HTTPStatus.METHOD_NOT_ALLOWED, "dashboard is read-only (GET and one POST)")
+
+    do_PUT = do_DELETE = do_PATCH = _reject
 
     def log_message(self, fmt: str, *args) -> None:
         logger.info("%s - %s", self.address_string(), fmt % args)
@@ -134,6 +217,7 @@ def serve(
     state_factory,
     reports_dir: Path,
     docs_dir: Path | None = None,
+    data_root: Path | None = None,
     host: str = "127.0.0.1",
     port: int = 8765,
 ) -> ThreadingHTTPServer:
@@ -143,6 +227,7 @@ def serve(
         state_factory=state_factory,
         reports_dir=reports_dir,
         docs_dir=docs_dir or Path("docs"),
+        data_root=data_root or Path("data/ohlcv"),
     )
 
 

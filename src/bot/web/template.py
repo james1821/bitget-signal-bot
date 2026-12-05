@@ -70,6 +70,31 @@ border-top:1px solid rgba(210,153,34,.25);color:var(--warn);font-size:13px}
 a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
 .chart{width:100%;height:120px;display:block}
+.chart-lg{width:100%;height:180px;display:block}
+.ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;
+padding:16px;border-bottom:1px solid var(--line)}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
+.field input,.field select{background:var(--bg);border:1px solid var(--line);color:var(--txt);
+padding:6px 8px;border-radius:5px;font:13px ui-monospace,monospace;width:100%}
+.field input:focus,.field select:focus{outline:none;border-color:var(--accent)}
+.runbar{display:flex;gap:10px;align-items:center;padding:14px 16px;flex-wrap:wrap}
+.btn{background:var(--accent);color:#04121f;border:none;padding:8px 20px;border-radius:6px;
+font-weight:650;font-size:13px;cursor:pointer}
+.btn:hover{filter:brightness(1.1)}
+.btn:disabled{opacity:.5;cursor:wait}
+.status{font-size:12.5px;color:var(--dim);font-family:ui-monospace,monospace}
+.status.err{color:var(--bad)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0}
+.kpi{padding:12px 16px;border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+.kpi .k{font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;
+margin-bottom:3px}
+.kpi .v{font-size:20px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.kpi .s{font-size:11.5px;color:var(--dimmer,var(--dim));font-family:ui-monospace,monospace;
+margin-top:1px}
+.kpi.pos .v{color:var(--ok)}
+.kpi.neg .v{color:var(--bad)}
+.kpi.warn .v{color:var(--warn)}
 footer{padding:16px 24px 40px;color:var(--dim);font-size:12px;text-align:center;
 max-width:1500px;margin:0 auto}
 </style>
@@ -120,6 +145,33 @@ function sparkline(points){
     <line x1="0" y1="${zero}" x2="${w}" y2="${zero}" stroke="var(--line)" stroke-dasharray="4 4"/>
     <path d="${path}" fill="none" stroke="${colour}" stroke-width="2" vector-effect="non-scaling-stroke"/>
   </svg>`;
+}
+
+function optionsFor(values, selected){
+  return values.map(v => `<option value="${esc(v)}"${v===selected?" selected":""}>${esc(v)}</option>`).join("");
+}
+
+function populateTester(s){
+  const mk = [...new Set(s.data.map(d => d.market))];
+  const syms = [...new Set(s.data.map(d => d.symbol))];
+  const tfs = [...new Set(s.data.map(d => d.interval))];
+  const sets = {
+    "t-market": [mk, "SPOT"],
+    "t-symbol": [syms, syms.includes("BTCUSDT") ? "BTCUSDT" : syms[0]],
+    "t-timeframe": [tfs, tfs.includes("1D") ? "1D" : tfs[0]],
+  };
+  for (const [id, [values, sel]] of Object.entries(sets)){
+    const el = document.getElementById(id);
+    if (!el || !values.length) continue;
+    const current = el.value;
+    el.innerHTML = optionsFor(values, values.includes(current) ? current : sel);
+  }
+  const strat = document.getElementById("t-strategy");
+  if (strat && !strat.dataset.filled){
+    strat.innerHTML = optionsFor(
+      ["ema_cross","rsi_reversion","donchian_breakout","bollinger","momentum_vol"], "ema_cross");
+    strat.dataset.filled = "1";
+  }
 }
 
 function render(s){
@@ -218,11 +270,172 @@ function render(s){
       </tr></thead><tbody>${sigRows}</tbody></table>
     </section>
 
+    <section id="tester">
+      <h2>Strategy tester <span class="muted">(public data, no account needed)</span></h2>
+      <div class="ctrl" id="tester-controls">
+        <div class="field"><label>Market</label>
+          <select id="t-market"></select></div>
+        <div class="field"><label>Symbol</label>
+          <select id="t-symbol"></select></div>
+        <div class="field"><label>Timeframe</label>
+          <select id="t-timeframe"></select></div>
+        <div class="field"><label>Strategy</label>
+          <select id="t-strategy"></select></div>
+        <div class="field"><label>Equity (USDT)</label>
+          <input id="t-equity" type="number" value="1000" min="10" step="100"></div>
+        <div class="field"><label>Risk / trade (%)</label>
+          <input id="t-risk" type="number" value="1.0" min="0.01" max="20" step="0.25"></div>
+        <div class="field"><label>Stop (ATR)</label>
+          <input id="t-stop" type="number" value="2.0" min="0.1" step="0.5"></div>
+        <div class="field"><label>Take-profit (ATR)</label>
+          <input id="t-tp" type="number" value="4.0" min="0.1" step="0.5"></div>
+        <div class="field"><label>Max hold (bars)</label>
+          <input id="t-hold" type="number" value="48" min="1" step="1"></div>
+        <div class="field"><label>Fee (bps/side)</label>
+          <input id="t-fee" type="number" value="6" min="0" step="1"></div>
+        <div class="field"><label>Slippage (bps/side)</label>
+          <input id="t-slip" type="number" value="5" min="0" step="1"></div>
+        <div class="field"><label>ATR period</label>
+          <input id="t-atr" type="number" value="14" min="2" step="1"></div>
+      </div>
+      <div class="runbar">
+        <button class="btn" id="t-run">Run backtest</button>
+        <span class="status" id="t-status">Ready. Uses local public data only.</span>
+      </div>
+      <div id="t-result"></div>
+    </section>
+
     <section>
       <h2>Reports</h2>
       <table><thead><tr><th>file</th><th>modified</th><th class="num">KB</th></tr></thead>
       <tbody>${repRows}</tbody></table>
     </section>`;
+
+  populateTester(s);
+}
+
+function fmtNum(v, d = 2){
+  if (v === null || v === undefined) return "-";
+  return Number(v).toLocaleString(undefined, {minimumFractionDigits:d, maximumFractionDigits:d});
+}
+
+function kpi(label, value, sub, cls){
+  return `<div class="kpi ${cls||""}"><div class="k">${esc(label)}</div>
+    <div class="v">${value}</div>${sub?`<div class="s">${esc(sub)}</div>`:""}</div>`;
+}
+
+function renderResult(r){
+  const pf = r.profit_factor === null ? "∞ (no losses)" : r.profit_factor.toFixed(2);
+  const winCls = r.win_rate >= 0.5 ? "pos" : "neg";
+  const expCls = r.expectancy_r > 0 ? "pos" : "neg";
+
+  const levRows = r.leverage_table.map(row => {
+    const cls = row.ruined ? 'style="color:var(--bad)"' : (row.total_return_pct > 0 ? 'style="color:var(--ok)"' : "");
+    return `<tr ${cls}>
+      <td class="num">${row.leverage}x</td>
+      <td class="num">${row.total_return_pct > 0 ? "+" : ""}${row.total_return_pct.toFixed(2)}%</td>
+      <td class="num">${row.max_drawdown_pct.toFixed(1)}%</td>
+      <td class="num">${row.final_equity.toFixed(2)}</td>
+      <td>${row.ruined
+        ? `<span class="pill fail">ruined @ trade ${row.ruin_trade}</span>`
+        : '<span class="pill pass">survived</span>'}</td>
+    </tr>`;
+  }).join("");
+
+  // Equity curve as an SVG path.
+  let spark = "";
+  const curve = r.equity_curve || [];
+  if (curve.length > 1){
+    const w = 1000, h = 180;
+    const min = Math.min(...curve), max = Math.max(...curve);
+    const span = (max - min) || 1;
+    const x = i => (i / (curve.length - 1)) * w;
+    const y = v => h - ((v - min) / span) * (h - 16) - 8;
+    const path = curve.map((v,i) => `${i?"L":"M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+    const startY = y(r.equity).toFixed(1);
+    spark = `<svg class="chart-lg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+      <line x1="0" y1="${startY}" x2="${w}" y2="${startY}" stroke="var(--line)" stroke-dasharray="4 4"/>
+      <path d="${path}" fill="none" stroke="${curve[curve.length-1] >= r.equity ? "var(--ok)" : "var(--bad)"}"
+        stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+
+  const notes = (r.notes || []).map(n => `<p class="note" style="margin:0;border-radius:0">${esc(n)}</p>`).join("");
+
+  document.getElementById("t-result").innerHTML = `
+    <div class="kpis">
+      ${kpi("Win rate", (r.win_rate*100).toFixed(1) + "%",
+             `${(r.win_rate_lower*100).toFixed(1)}-${(r.win_rate_upper*100).toFixed(1)}% (95% CI)`, winCls)}
+      ${kpi("Trades", r.trades, `${r.bars.toLocaleString()} bars`)}
+      ${kpi("Expectancy", (r.expectancy_r>0?"+":"") + r.expectancy_r.toFixed(4) + "R",
+             "per trade, after costs", expCls)}
+      ${kpi("Profit factor", pf, `avg win ${r.avg_win_r.toFixed(2)}R / loss ${r.avg_loss_r.toFixed(2)}R`,
+             r.expectancy_r>0?"pos":"neg")}
+      ${kpi("TP / SL ratio", r.tp_sl_ratio.toFixed(2) + " : 1",
+             `${fmtNum(r.avg_stop_distance_pct*100,3)}% avg stop`)}
+      ${kpi("Position size", fmtNum(r.avg_position_notional,0) + " USDT",
+             `implied ${r.avg_implied_leverage.toFixed(2)}x (max ${r.max_implied_leverage.toFixed(1)}x)`)}
+      ${kpi("Max drawdown", r.max_drawdown_pct.toFixed(1) + "%",
+             `@1x, ${r.risk_pct*100}% risk/trade`, r.max_drawdown_pct>25?"neg":"")}
+      ${kpi("Return @1x", (r.total_return_pct>0?"+":"") + r.total_return_pct.toFixed(2) + "%",
+             `on ${fmtNum(r.equity,0)} equity`, r.total_return_pct>0?"pos":"neg")}
+    </div>
+    ${spark}
+    ${r.compounding_warning
+      ? `<p class="note" style="border-radius:0;background:rgba(210,153,34,.1)">
+          <strong>Read this before the table:</strong> ${esc(r.compounding_warning)}</p>`
+      : ""}
+    <table>
+      <thead><tr><th>Leverage</th><th class="num">Return</th><th class="num">Max DD</th>
+        <th class="num">Final equity</th><th>Status</th></tr></thead>
+      <tbody>${levRows}</tbody>
+    </table>
+    ${notes}
+    <p class="note" style="background:rgba(88,166,255,.06);border-color:rgba(88,166,255,.3);
+      color:var(--dim)">${esc(r.disclaimer)}</p>`;
+}
+
+function runBacktest(){
+  const num = id => Number(document.getElementById(id).value);
+  const body = {
+    market: document.getElementById("t-market").value,
+    symbol: document.getElementById("t-symbol").value,
+    timeframe: document.getElementById("t-timeframe").value,
+    strategy: document.getElementById("t-strategy").value,
+    equity: num("t-equity"),
+    risk_pct: num("t-risk") / 100,
+    stop_atr: num("t-stop"),
+    take_profit_atr: num("t-tp"),
+    max_holding_bars: num("t-hold"),
+    fee_bps: num("t-fee"),
+    slippage_bps: num("t-slip"),
+    atr_n: num("t-atr"),
+  };
+  const btn = document.getElementById("t-run");
+  const status = document.getElementById("t-status");
+  btn.disabled = true;
+  status.className = "status";
+  status.textContent = "Running backtest…";
+
+  fetch("/api/backtest", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body),
+  })
+    .then(async res => {
+      const data = await res.json().catch(() => ({error: "invalid response"}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    })
+    .then(r => {
+      renderResult(r);
+      status.textContent = `Done: ${r.trades} trades on ${r.symbol} ${r.timeframe}.`;
+    })
+    .catch(err => {
+      status.className = "status err";
+      status.textContent = err.message;
+      document.getElementById("t-result").innerHTML = "";
+    })
+    .finally(() => { btn.disabled = false; });
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -231,6 +444,7 @@ window.addEventListener("DOMContentLoaded", () => {
     const r = await fetch("/api/state", {cache:"no-store"});
     if (r.ok) render(await r.json());
   });
+  document.getElementById("t-run").addEventListener("click", runBacktest);
 });
 </script>
 </body>
