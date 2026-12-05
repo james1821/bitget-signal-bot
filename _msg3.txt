@@ -1,0 +1,42 @@
+feat(strategies): five more families (10 total), each a distinct mechanism
+
+Adds supertrend, adx_trend, keltner, zscore_reversion and macd_momentum, with
+their indicators in bot/features/advanced.py. Each is implemented from its
+published definition and is causal, like the originals.
+
+Why these five: each loses money for a different reason, so they are worth having
+together. supertrend exits via a ratcheted ATR trailing stop rather than a fixed
+target; adx_trend filters chop by directional strength explicitly; keltner uses
+ATR rather than standard deviation, so it reacts to range not dispersion;
+zscore_reversion standardises the threshold so it is comparable across symbols;
+macd_momentum is a faster smoothing-difference crossover.
+
+Published evidence, stated because it matters more than the code: a 2024 study of
+Supertrend across five assets found the DEFAULT parameters lost money overall
+(-1.16%), and Bayesian optimisation made one asset worse (-28%). These are added
+because they are well-specified and distinct, not because they are known to work.
+
+Measured on BTC 1D, in-sample then out-of-sample:
+
+    strategy          in-sample    OOS     decay
+    supertrend         +0.270R   +0.035R    -87%
+    adx_trend          +0.368R   +0.148R    -60%
+    keltner            +0.259R   +0.129R    -50%
+    macd_momentum      +0.148R   +0.055R    -63%
+    zscore_reversion   -0.130R   -0.178R      -
+
+Every in-sample edge shrinks substantially out of sample, and all five still fail
+the gate (best Deflated Sharpe 0.121). This is the same lesson the existing five
+taught, now with more strategies to demonstrate it: 12 of 12 supertrend configs
+were profitable in-sample and the out-of-sample edge was 87% smaller.
+
+One direction genuinely surprises: zscore_reversion and the keltner reversion
+mode both LOSE despite winning ~50% of trades, because the losses are larger than
+the wins. Win rate alone is not an edge, and the gate's reward/risk criterion is
+what catches it.
+
+Tests: 37 new, asserting causality (prefix recompute), both directions, valid
+position values, and that a stricter ADX threshold cannot increase trade count.
+Also relaxed an older test that pinned the exact strategy count to five; it now
+asserts the core set as a subset, since pinning the total makes every future
+addition fail for no reason.

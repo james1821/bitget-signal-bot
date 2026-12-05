@@ -26,14 +26,20 @@ def _trendy_frame(n: int = 400, seed: int = 11) -> pd.DataFrame:
     return make_frame(list(closes), highs=list(highs), lows=list(lows))
 
 
-def test_all_five_strategies_registered() -> None:
-    assert set(STRATEGIES) == {
+def test_the_original_five_strategies_are_registered() -> None:
+    """The core set must always be present.
+
+    Asserted as a subset rather than an exact set: pinning the total count makes
+    every future addition fail this test for no good reason. The extended
+    strategies have their own registration test.
+    """
+    assert {
         "ema_cross",
         "rsi_reversion",
         "donchian_breakout",
         "bollinger",
         "momentum_vol",
-    }
+    } <= set(STRATEGIES)
 
 
 @pytest.mark.parametrize("name", sorted(STRATEGIES))

@@ -11,6 +11,13 @@ from bot.strategies.bollinger import BollingerReversion
 from bot.strategies.combined import PRESETS, CombinedStrategy, build_preset, preset_labels
 from bot.strategies.donchian_breakout import DonchianBreakout
 from bot.strategies.ema_cross import EmaCross
+from bot.strategies.extended import (
+    AdxTrend,
+    KeltnerChannel,
+    MacdMomentum,
+    Supertrend,
+    ZScoreReversion,
+)
 from bot.strategies.momentum import MomentumVolFilter
 from bot.strategies.rsi_reversion import RsiReversion
 
@@ -20,6 +27,11 @@ STRATEGIES: dict[str, type[Strategy]] = {
     DonchianBreakout.name: DonchianBreakout,
     BollingerReversion.name: BollingerReversion,
     MomentumVolFilter.name: MomentumVolFilter,
+    Supertrend.name: Supertrend,
+    AdxTrend.name: AdxTrend,
+    KeltnerChannel.name: KeltnerChannel,
+    ZScoreReversion.name: ZScoreReversion,
+    MacdMomentum.name: MacdMomentum,
 }
 
 # Combinations are named instances rather than classes, since each is a specific

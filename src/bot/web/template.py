@@ -260,7 +260,8 @@ function populateTester(s){
     // Single strategies, then named combinations, in one list.
     strat.innerHTML =
       '<optgroup label="Single strategy">' +
-      optionsFor(["ema_cross","rsi_reversion","donchian_breakout","bollinger","momentum_vol"],
+      optionsFor(["ema_cross","rsi_reversion","donchian_breakout","bollinger","momentum_vol",
+                  "supertrend","adx_trend","keltner","zscore_reversion","macd_momentum"],
                  "ema_cross") +
       '</optgroup>' +
       '<optgroup label="Combined strategies">' +
