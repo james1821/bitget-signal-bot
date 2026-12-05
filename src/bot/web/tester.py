@@ -26,7 +26,7 @@ from bot.analytics.report import run_report
 from bot.backtest.costs import Costs
 from bot.backtest.data import DataNotFoundError, available_series, load_frame
 from bot.data.catalog import ASSET_CLASS_LABELS, get_catalog
-from bot.strategies import STRATEGIES, get_strategy
+from bot.strategies import COMBOS, STRATEGIES, get_strategy
 from bot.strategies.base import RiskParams
 
 logger = logging.getLogger(__name__)
@@ -57,8 +57,10 @@ def parse_request(payload: dict[str, Any]) -> dict[str, Any]:
         raise RequestError("request body must be a JSON object")
 
     strategy = str(payload.get("strategy", "ema_cross"))
-    if strategy not in STRATEGIES:
+    if strategy not in STRATEGIES and not strategy.startswith("combo:"):
         raise RequestError(f"unknown strategy {strategy!r}")
+    if strategy.startswith("combo:") and strategy.removeprefix("combo:") not in COMBOS:
+        raise RequestError(f"unknown combination {strategy!r}")
 
     market = str(payload.get("market", "SPOT"))
     if market not in {"SPOT", "USDT-FUTURES"}:
@@ -73,7 +75,12 @@ def parse_request(payload: dict[str, Any]) -> dict[str, Any]:
         raise RequestError("symbol must be alphanumeric and short")
 
     # Parameters are restricted to the strategy's own declared grid keys.
-    declared = {spec.name for spec in get_strategy(strategy).param_specs()}
+    # A combination's membership is fixed by its preset, so no params are allowed.
+    declared = (
+        set()
+        if strategy.startswith("combo:")
+        else {spec.name for spec in get_strategy(strategy).param_specs()}
+    )
     raw_params = payload.get("params") or {}
     if not isinstance(raw_params, dict):
         raise RequestError("params must be an object")
@@ -141,7 +148,14 @@ def handle(payload: dict[str, Any], *, data_root: Path) -> dict[str, Any]:
             risk_pct=req["risk_pct"],
         )
     except ValueError as exc:
-        raise RequestError(str(exc)) from None
+        message = str(exc)
+        if "no trades" in message and req["strategy"].startswith("combo:"):
+            raise RequestError(
+                f"{message}. This combination's members never agreed on this "
+                f"series. A consensus rule over two strategies that disagree by "
+                f"design cannot produce trades; try a WEIGHTED or MAJORITY preset."
+            ) from None
+        raise RequestError(message) from None
 
     payload_out = report.as_dict()
     payload_out["disclaimer"] = (

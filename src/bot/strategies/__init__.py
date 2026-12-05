@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from bot.strategies.base import Candidate, Strategy, build_candidates
 from bot.strategies.bollinger import BollingerReversion
+from bot.strategies.combined import PRESETS, CombinedStrategy, build_preset, preset_labels
 from bot.strategies.donchian_breakout import DonchianBreakout
 from bot.strategies.ema_cross import EmaCross
 from bot.strategies.momentum import MomentumVolFilter
@@ -20,6 +21,24 @@ STRATEGIES: dict[str, type[Strategy]] = {
     BollingerReversion.name: BollingerReversion,
     MomentumVolFilter.name: MomentumVolFilter,
 }
+
+# Combinations are named instances rather than classes, since each is a specific
+# composition. Exposed through the same lookup so the tester and backtester can
+# treat them uniformly.
+COMBOS: dict[str, str] = preset_labels()
+
+
+def get_combined(name: str) -> CombinedStrategy:
+    """Instantiate a named combination, e.g. 'combo:trend_and_reversion'."""
+    return build_preset(name.removeprefix("combo:"))
+
+
+def is_combined(name: str) -> bool:
+    return name in get_combined_names()
+
+
+def get_combined_names() -> set[str]:
+    return {f"combo:{key}" for key in PRESETS}
 
 
 def get_strategy(name: str) -> type[Strategy]:
@@ -34,3 +53,20 @@ def all_candidates(strategy_names: list[str] | None = None) -> list[Candidate]:
         [get_strategy(n) for n in strategy_names] if strategy_names else list(STRATEGIES.values())
     )
     return build_candidates(classes)
+
+
+__all__ = [
+    "COMBOS",
+    "PRESETS",
+    "STRATEGIES",
+    "Candidate",
+    "CombinedStrategy",
+    "Strategy",
+    "all_candidates",
+    "build_candidates",
+    "build_preset",
+    "get_combined",
+    "get_strategy",
+    "is_combined",
+    "preset_labels",
+]

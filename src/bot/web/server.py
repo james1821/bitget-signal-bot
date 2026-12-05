@@ -201,21 +201,32 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------- compute
 
-    def _drain_body(self) -> None:
-        """Consume any request body before replying.
+    MAX_DRAIN = 4_000_000
 
-        http.server keeps the connection alive per request. Replying without
-        reading the body leaves unread bytes in the socket, which aborts the
-        connection (WinError 10053) instead of delivering the status code, so the
-        client sees a network error rather than the intended 405.
+    def _drain_body(self) -> None:
+        """Consume the ENTIRE request body before replying.
+
+        http.server keeps the connection alive per request. Replying with unread
+        bytes still in the socket aborts the connection (WinError 10053), so the
+        client sees a network error instead of the status code we sent.
+
+        This reads the full declared length, not a partial cap: draining only part
+        of an oversized body leaves the remainder and triggers the same abort. If a
+        body is too large to read at all, the connection is closed instead, which
+        delivers the error cleanly.
         """
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = 0
-        if 0 < length <= 64_000:
-            with contextlib.suppress(OSError):
-                self.rfile.read(length)
+        if length <= 0:
+            return
+        if length > self.MAX_DRAIN:
+            # Refuse to buffer something enormous; closing is the safe delivery.
+            self.close_connection = True
+            return
+        with contextlib.suppress(OSError):
+            self.rfile.read(length)
 
     def do_POST(self) -> None:
         """The one write-method route: a pure backtest computation.
@@ -234,6 +245,9 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0 or length > 64_000:
+            # Drain before replying: an unread body aborts the connection, so the
+            # client would see a network error instead of the 400.
+            self._drain_body()
             self._text(HTTPStatus.BAD_REQUEST, "request body missing or too large")
             return
 

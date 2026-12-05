@@ -71,6 +71,17 @@ a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline}
 .chart{width:100%;height:120px;display:block}
 .chart-lg{width:100%;height:180px;display:block}
+.chartwrap{position:relative;padding:0 0 4px}
+.chartwrap svg{display:block;width:100%;height:180px}
+.tip{position:absolute;pointer-events:none;background:#0d1117;border:1px solid var(--line2);
+  border-radius:6px;padding:6px 10px;font:12px ui-monospace,monospace;color:var(--txt);
+  white-space:nowrap;transform:translate(-50%,-100%);opacity:0;transition:opacity .1s;
+  box-shadow:0 4px 14px rgba(0,0,0,.5);z-index:5}
+.tip.on{opacity:1}
+.tip .tv{font-weight:650;font-size:13px}
+.tip .td{color:var(--dim);font-size:11px}
+.axis{display:flex;justify-content:space-between;font:10.5px ui-monospace,monospace;
+  color:var(--dimmer,var(--dim));padding:2px 4px 0}
 .ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;
 padding:16px;border-bottom:1px solid var(--line)}
 .field{display:flex;flex-direction:column;gap:4px}
@@ -168,8 +179,16 @@ function populateTester(s){
   }
   const strat = document.getElementById("t-strategy");
   if (strat && !strat.dataset.filled){
-    strat.innerHTML = optionsFor(
-      ["ema_cross","rsi_reversion","donchian_breakout","bollinger","momentum_vol"], "ema_cross");
+    // Single strategies, then named combinations, in one list.
+    strat.innerHTML =
+      '<optgroup label="Single strategy">' +
+      optionsFor(["ema_cross","rsi_reversion","donchian_breakout","bollinger","momentum_vol"],
+                 "ema_cross") +
+      '</optgroup>' +
+      '<optgroup label="Combined strategies">' +
+      optionsFor(["combo:trend_and_reversion","combo:trend_pair","combo:breakout_momentum",
+                  "combo:reversion_pair","combo:all_five"], "") +
+      '</optgroup>';
     strat.dataset.filled = "1";
   }
 }
@@ -218,6 +237,8 @@ function wireEvents(){
   // Restore what the user was looking at before this re-render.
   restoreUiState();
   if (lastCatalog) renderCatalog(lastCatalog);
+
+  wireChartHover();
 
   // Start the download poller once; it re-renders when a job finishes.
   if (!window.__jobPollerStarted){
@@ -413,9 +434,79 @@ function fmtNum(v, d = 2){
   return Number(v).toLocaleString(undefined, {minimumFractionDigits:d, maximumFractionDigits:d});
 }
 
+// "12 bars" is meaningless without the timeframe, so express it in wall-clock.
+function fmtDuration(hours, bars){
+  const b = (bars === null || bars === undefined) ? null : `${bars.toFixed(1)} bars`;
+  if (!hours || hours <= 0) return b || "-";
+  let text;
+  if (hours < 1) text = `${(hours * 60).toFixed(0)} min`;
+  else if (hours < 48) text = `${hours.toFixed(1)} h`;
+  else if (hours < 24 * 60) text = `${(hours / 24).toFixed(1)} days`;
+  else text = `${(hours / 24 / 30.44).toFixed(1)} months`;
+  return b ? `${text} (${b})` : text;
+}
+
 function kpi(label, value, sub, cls){
   return `<div class="kpi ${cls||""}"><div class="k">${esc(label)}</div>
     <div class="v">${value}</div>${sub?`<div class="s">${esc(sub)}</div>`:""}</div>`;
+}
+
+function wireChartHover(){
+  const svg = document.getElementById("eq-chart");
+  const tip = document.getElementById("eq-tip");
+  const cursor = document.getElementById("eq-cursor");
+  const dot = document.getElementById("eq-dot");
+  if (!svg || !tip || !cursor || !dot) return;
+
+  const hits = [...svg.querySelectorAll(".hit")];
+  if (!hits.length) return;
+
+  const money = v => "$" + Number(v).toLocaleString(undefined,
+    {maximumFractionDigits:2,minimumFractionDigits:2});
+
+  // Geometry is expressed in viewBox units, so convert to pixels for placement
+  // of the HTML tooltip only. The SVG cursor and dot stay in viewBox units.
+  const vb = svg.viewBox.baseVal;
+  const last = hits.length - 1;
+
+  const show = (hit) => {
+    const i = Number(hit.dataset.i);
+    const v = Number(hit.dataset.v);
+    const cx = Number(hit.getAttribute("x")) + Number(hit.getAttribute("width")) / 2;
+
+    cursor.setAttribute("x1", cx);
+    cursor.setAttribute("x2", cx);
+    cursor.setAttribute("opacity", "1");
+
+    // Place the dot on the actual curve. The curve y for this point is recovered
+    // from the same transform used to draw it, kept on the element as data-y.
+    const cy = Number(hit.dataset.y);
+    dot.setAttribute("cx", cx);
+    dot.setAttribute("cy", isFinite(cy) ? cy : 0);
+    dot.setAttribute("opacity", "1");
+
+    const rect = svg.getBoundingClientRect();
+    const px = (cx / vb.width) * rect.width;
+    const py = (isFinite(cy) ? cy : 0) / vb.height * rect.height;
+
+    tip.innerHTML = `<div class="tv">${money(v)}</div>
+      <div class="td">after trade ${i} of ${last}</div>`;
+    tip.style.left = px + "px";
+    tip.style.top = Math.max(py - 10, 26) + "px";
+    tip.classList.add("on");
+  };
+
+  const hide = () => {
+    tip.classList.remove("on");
+    cursor.setAttribute("opacity", "0");
+    dot.setAttribute("opacity", "0");
+  };
+
+  hits.forEach(hit => {
+    hit.addEventListener("mouseenter", () => show(hit));
+    hit.addEventListener("mousemove", () => show(hit));
+  });
+  svg.addEventListener("mouseleave", hide);
 }
 
 function renderResult(r){
@@ -439,21 +530,56 @@ function renderResult(r){
     </tr>`;
   }).join("");
 
-  // Equity curve as an SVG path.
+  // Equity curve: interactive. Hover shows the exact value at that point, and the
+  // axis is labelled so the chart reads without hover too.
   let spark = "";
   const curve = r.equity_curve || [];
   if (curve.length > 1){
-    const w = 1000, h = 180;
-    const min = Math.min(...curve), max = Math.max(...curve);
+    const w = 1000, h = 180, padTop = 10, padBot = 10;
+    const min = Math.min(...curve, r.equity);
+    const max = Math.max(...curve, r.equity);
     const span = (max - min) || 1;
     const x = i => (i / (curve.length - 1)) * w;
-    const y = v => h - ((v - min) / span) * (h - 16) - 8;
+    const y = v => h - padBot - ((v - min) / span) * (h - padTop - padBot);
     const path = curve.map((v,i) => `${i?"L":"M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
     const startY = y(r.equity).toFixed(1);
-    spark = `<svg class="chart-lg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-      <line x1="0" y1="${startY}" x2="${w}" y2="${startY}" stroke="var(--line)" stroke-dasharray="4 4"/>
-      <path d="${path}" fill="none" stroke="${curve[curve.length-1] >= r.equity ? "var(--ok)" : "var(--bad)"}"
-        stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+    const finalCls = curve[curve.length-1] >= r.equity ? "var(--ok)" : "var(--bad)";
+    const money = v => "$" + Number(v).toLocaleString(undefined,
+      {maximumFractionDigits:2,minimumFractionDigits:2});
+
+    // Label a few values on the plot itself so the shape has a scale.
+    const marks = [max, (max+min)/2, min].map(v => {
+      const yy = y(v).toFixed(1);
+      return `<line x1="0" y1="${yy}" x2="${w}" y2="${yy}" stroke="var(--line)"
+                stroke-dasharray="2 6" opacity=".5"/>
+              <text x="4" y="${(y(v)-3).toFixed(1)}" fill="var(--dim)" font-size="11"
+                font-family="ui-monospace,monospace">${money(v)}</text>`;
+    }).join("");
+
+    // Invisible hit rectangles make hover reliable across the whole width.
+    const bands = curve.map((v,i) =>
+      `<rect x="${(x(i) - w/(curve.length-1)/2).toFixed(1)}" y="0"
+        width="${(w/(curve.length-1)).toFixed(1)}" height="${h}"
+        fill="transparent" data-i="${i}" data-v="${v}" data-y="${y(v).toFixed(2)}"
+        class="hit"/>`).join("");
+
+    spark = `
+    <div class="chartwrap">
+      <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" id="eq-chart">
+        ${marks}
+        <line x1="0" y1="${startY}" x2="${w}" y2="${startY}"
+          stroke="var(--line)" stroke-dasharray="4 4"/>
+        <path d="${path}" fill="none" stroke="${finalCls}" stroke-width="2"
+          vector-effect="non-scaling-stroke"/>
+        <line id="eq-cursor" x1="0" y1="0" x2="0" y2="${h}" stroke="var(--acc)"
+          stroke-width="1" opacity="0"/>
+        <circle id="eq-dot" r="4" fill="${finalCls}" opacity="0"/>
+        ${bands}
+      </svg>
+      <div class="tip" id="eq-tip"></div>
+      <div class="axis"><span>trade 0</span><span>start ${money(r.equity)}</span>
+        <span>trade ${curve.length-1}</span></div>
+    </div>`;
   }
 
   const notes = (r.notes || []).map(n => `<p class="note" style="margin:0;border-radius:0">${esc(n)}</p>`).join("");
@@ -471,6 +597,14 @@ function renderResult(r){
              `${fmtNum(r.avg_stop_distance_pct*100,3)}% avg stop`)}
       ${kpi("Position size", fmtNum(r.avg_position_notional,0) + " USDT",
              `implied ${r.avg_implied_leverage.toFixed(2)}x (max ${r.max_implied_leverage.toFixed(1)}x)`)}
+      ${kpi("Backtest period", `${fmtNum(r.period_days,0)} days`,
+             `${r.period_start} to ${r.period_end}`)}
+      ${kpi("Avg trade duration", fmtDuration(r.avg_holding_hours, r.avg_holding_bars),
+             `median ${r.median_holding_bars.toFixed(1)} bars, max ${r.max_holding_bars.toFixed(0)}`)}
+      ${kpi("Compute time", r.runtime_ms < 1000
+               ? `${r.runtime_ms.toFixed(0)} ms`
+               : `${(r.runtime_ms/1000).toFixed(2)} s`,
+             `${fmtNum(r.trades / Math.max(r.runtime_ms/1000, 0.001), 0)} trades/sec`)}
       ${kpi("Max drawdown", "-$" + r.max_drawdown_amount.toLocaleString(undefined,
                {maximumFractionDigits:2,minimumFractionDigits:2}),
              `${r.max_drawdown_pct.toFixed(1)}% @1x, ${r.risk_pct*100}% risk/trade`,

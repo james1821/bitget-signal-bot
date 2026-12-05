@@ -38,13 +38,13 @@ def test_listeners_are_attached_inside_render(js: str) -> None:
     """
     assert "function wireEvents()" in js
     assert "populateTester(s);\n  wireEvents();" in js
-    render_body = js[js.index("function render(s){"):]
+    render_body = js[js.index("function render(s){") :]
     assert "wireEvents();" in render_body
 
 
 def test_search_button_is_wired(js: str) -> None:
     assert 'search.addEventListener("click", searchCatalog)' in js
-    assert 's-refresh' in js
+    assert "s-refresh" in js
     assert 'refreshCat.addEventListener("click", refreshCatalog)' in js
 
 
@@ -85,9 +85,22 @@ def test_download_poller_starts_once(js: str) -> None:
 
 @pytest.mark.parametrize(
     "function",
-    ["render", "populateTester", "wireEvents", "renderCatalog", "searchCatalog",
-     "refreshCatalog", "addSymbol", "renderJobs", "pollJobs", "runBacktest",
-     "renderResult", "captureUiState", "restoreUiState", "kpi"],
+    [
+        "render",
+        "populateTester",
+        "wireEvents",
+        "renderCatalog",
+        "searchCatalog",
+        "refreshCatalog",
+        "addSymbol",
+        "renderJobs",
+        "pollJobs",
+        "runBacktest",
+        "renderResult",
+        "captureUiState",
+        "restoreUiState",
+        "kpi",
+    ],
 )
 def test_required_functions_are_defined(js: str, function: str) -> None:
     assert f"function {function}(" in js

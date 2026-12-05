@@ -14,6 +14,7 @@ without any risk of mutating state.
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -21,8 +22,10 @@ import numpy as np
 import pandas as pd
 
 from bot.backtest.costs import Costs
+from bot.backtest.metrics import periods_per_year
 from bot.backtest.runner import run_candidate, warmup_bars
-from bot.strategies import get_strategy
+from bot.data.intervals import interval_ms
+from bot.strategies import get_combined, get_strategy
 from bot.strategies.base import Candidate, RiskParams
 from bot.validation.stats import wilson_interval
 
@@ -92,6 +95,22 @@ class BacktestReport:
     leverage: list[LeverageRow] = field(default_factory=list)
     equity_curve: list[float] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+
+    # Duration, in three senses, because "how long" means different things:
+    #   - how long the backtest took to compute (runtime_ms)
+    #   - how much history the result covers (period_days)
+    #   - how long each trade was actually held (avg_holding_bars / _hours)
+    runtime_ms: float = 0.0
+    period_days: float = 0.0
+    period_start: str = ""
+    period_end: str = ""
+    avg_holding_bars: float = 0.0
+    avg_holding_hours: float = 0.0
+    median_holding_bars: float = 0.0
+    max_holding_bars: float = 0.0
+    min_holding_bars: float = 0.0
+    # Bars per year for this timeframe, used to express holding time in hours.
+    bars_per_year: float = 0.0
     # Compounded returns across many trades are a mathematical scaling, not a
     # forecast. Surfaced separately so the UI can label it without burying it.
     compounding_warning: str = ""
@@ -132,6 +151,16 @@ class BacktestReport:
             "avg_loss_r": round(self.avg_loss_r, 3),
             "leverage_table": [row.as_row() for row in self.leverage],
             "compounding_warning": self.compounding_warning,
+            "runtime_ms": round(self.runtime_ms, 1),
+            "period_days": round(self.period_days, 1),
+            "period_start": self.period_start,
+            "period_end": self.period_end,
+            "avg_holding_bars": round(self.avg_holding_bars, 1),
+            "avg_holding_hours": round(self.avg_holding_hours, 1),
+            "median_holding_bars": round(self.median_holding_bars, 1),
+            "max_holding_bars": round(self.max_holding_bars, 1),
+            "min_holding_bars": round(self.min_holding_bars, 1),
+            "bars_per_year": round(self.bars_per_year, 1),
             "equity_curve": self.equity_curve,
             "notes": self.notes,
         }
@@ -215,8 +244,16 @@ def run_report(
     if frame is None or frame.empty:
         raise ValueError(f"no data for {market}/{symbol} {timeframe}")
 
-    cls = get_strategy(strategy)
-    candidate = Candidate(cls(**(params or {})), risk or RiskParams())
+    # Combinations are named instances, not classes, so they are constructed
+    # rather than looked up. Everything downstream is identical, which is what
+    # makes a combined result comparable to a single-strategy one.
+    if strategy.startswith("combo:"):
+        instance = get_combined(strategy)
+    else:
+        instance = get_strategy(strategy)(**(params or {}))
+    candidate = Candidate(instance, risk or RiskParams())
+
+    started = time.perf_counter()
 
     warm = warmup_bars(candidate)
     trimmed = frame.iloc[warm:].reset_index(drop=True) if len(frame) > warm else frame.iloc[0:0]
@@ -302,6 +339,35 @@ def run_report(
         )
         notes.append(compounding)
 
+    # --- duration, in three senses
+    runtime_ms = (time.perf_counter() - started) * 1000.0
+
+    ts = trimmed["ts"].to_numpy(dtype="int64") if "ts" in trimmed.columns else np.array([])
+    if ts.size >= 2:
+        span_ms = int(ts.max() - ts.min())
+        period_days = span_ms / 86_400_000.0
+        period_start = pd.to_datetime(int(ts.min()), unit="ms", utc=True).strftime("%Y-%m-%d")
+        period_end = pd.to_datetime(int(ts.max()), unit="ms", utc=True).strftime("%Y-%m-%d")
+    else:
+        period_days = 0.0
+        period_start = period_end = ""
+
+    # Convert bar counts to wall-clock duration. The engine reports bars_held, but
+    # "12 bars" means very different things at 15m and 1D, so both are shown.
+    bars_per_year = periods_per_year(interval_ms(timeframe))
+    holding = (
+        trades["bars_held"].to_numpy(dtype="float64") if "bars_held" in trades else np.array([])
+    )
+    holding = holding[np.isfinite(holding)]
+    hours_per_bar = 8760.0 / bars_per_year if bars_per_year else 0.0
+    if holding.size:
+        avg_hold = float(holding.mean())
+        med_hold = float(np.median(holding))
+        max_hold = float(holding.max())
+        min_hold = float(holding.min())
+    else:
+        avg_hold = med_hold = max_hold = min_hold = 0.0
+
     return BacktestReport(
         symbol=symbol,
         market=market,
@@ -337,4 +403,14 @@ def run_report(
         equity_curve=[round(float(v), 2) for v in curve],
         notes=notes,
         compounding_warning=compounding,
+        runtime_ms=runtime_ms,
+        period_days=period_days,
+        period_start=period_start,
+        period_end=period_end,
+        avg_holding_bars=avg_hold,
+        avg_holding_hours=avg_hold * hours_per_bar,
+        median_holding_bars=med_hold,
+        max_holding_bars=max_hold,
+        min_holding_bars=min_hold,
+        bars_per_year=bars_per_year,
     )
