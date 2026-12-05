@@ -174,6 +174,58 @@ function populateTester(s){
   }
 }
 
+// Remembered across re-renders, because render() replaces #app wholesale.
+let lastCatalog = null;
+const uiState = {query: "", market: "", asset_class: "", tf: "1D", days: "730"};
+const FIELD_IDS = {"s-query": "query", "s-market": "market", "s-class": "asset_class",
+                   "s-tf": "tf", "s-days": "days"};
+
+function captureUiState(){
+  for (const id of Object.keys(FIELD_IDS)){
+    const el = document.getElementById(id);
+    if (el) uiState[FIELD_IDS[id]] = el.value;
+  }
+}
+
+function restoreUiState(){
+  for (const id of Object.keys(FIELD_IDS)){
+    const el = document.getElementById(id);
+    if (el && uiState[FIELD_IDS[id]]) el.value = uiState[FIELD_IDS[id]];
+  }
+}
+
+// Attached on EVERY render, not once at load: render() rebuilds #app's DOM, so
+// listeners attached at DOMContentLoaded are lost on the first re-render.
+function wireEvents(){
+  const refresh = document.getElementById("refresh");
+  if (refresh && !refresh.dataset.wired){
+    refresh.dataset.wired = "1";
+    refresh.addEventListener("click", async () => {
+      const r = await fetch("/api/state", {cache:"no-store"});
+      if (r.ok) render(await r.json());
+    });
+  }
+  const run = document.getElementById("t-run");
+  if (run) run.addEventListener("click", runBacktest);
+
+  const search = document.getElementById("s-search");
+  if (search) search.addEventListener("click", searchCatalog);
+  const refreshCat = document.getElementById("s-refresh");
+  if (refreshCat) refreshCat.addEventListener("click", refreshCatalog);
+  const q = document.getElementById("s-query");
+  if (q) q.addEventListener("keydown", e => { if (e.key === "Enter") searchCatalog(); });
+
+  // Restore what the user was looking at before this re-render.
+  restoreUiState();
+  if (lastCatalog) renderCatalog(lastCatalog);
+
+  // Start the download poller once; it re-renders when a job finishes.
+  if (!window.__jobPollerStarted){
+    window.__jobPollerStarted = true;
+    pollJobs();
+  }
+}
+
 function render(s){
   document.getElementById("generated").textContent = "updated " + s.generated_at;
   const v = s.validation;
@@ -353,6 +405,7 @@ function render(s){
     </section>`;
 
   populateTester(s);
+  wireEvents();
 }
 
 function fmtNum(v, d = 2){
@@ -458,6 +511,7 @@ function setStatus(id, text, isError){
 }
 
 function renderCatalog(data){
+  lastCatalog = data;
   const rows = data.entries || [];
   if (!rows.length){
     document.getElementById("s-results").innerHTML =
@@ -568,6 +622,7 @@ function pollJobs(){
 }
 
 function searchCatalog(){
+  captureUiState();
   const q = document.getElementById("s-query").value.trim();
   const market = document.getElementById("s-market").value || null;
   const asset_class = document.getElementById("s-class").value || null;
@@ -635,20 +690,9 @@ function runBacktest(){
 }
 
 window.addEventListener("DOMContentLoaded", () => {
+  // render() calls wireEvents(), so listeners are attached there and survive
+  // every subsequent re-render (the download poller re-renders).
   render(JSON.parse(document.getElementById("initial-state").textContent));
-  document.getElementById("refresh").addEventListener("click", async () => {
-    const r = await fetch("/api/state", {cache:"no-store"});
-    if (r.ok) render(await r.json());
-  });
-  document.getElementById("t-run").addEventListener("click", runBacktest);
-
-  const sSearch = document.getElementById("s-search");
-  const sRefresh = document.getElementById("s-refresh");
-  if (sSearch) sSearch.addEventListener("click", searchCatalog);
-  if (sRefresh) sRefresh.addEventListener("click", refreshCatalog);
-  const q = document.getElementById("s-query");
-  if (q) q.addEventListener("keydown", e => { if (e.key === "Enter") searchCatalog(); });
-  if (document.getElementById("s-jobs")) pollJobs();
 });
 </script>
 </body>
