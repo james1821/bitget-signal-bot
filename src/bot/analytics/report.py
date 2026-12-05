@@ -40,6 +40,10 @@ class LeverageRow:
     final_equity: float
     ruined: bool
     ruin_trade: int | None = None
+    # Money figures, so the UI never derives them inconsistently.
+    start_equity: float = 0.0
+    profit: float = 0.0
+    max_drawdown_amount: float = 0.0
 
     def as_row(self) -> dict[str, Any]:
         return {
@@ -47,6 +51,9 @@ class LeverageRow:
             "total_return_pct": round(self.total_return_pct, 2),
             "max_drawdown_pct": round(self.max_drawdown_pct, 2),
             "final_equity": round(self.final_equity, 2),
+            "start_equity": round(self.start_equity, 2),
+            "profit": round(self.profit, 2),
+            "max_drawdown_amount": round(self.max_drawdown_amount, 2),
             "ruined": self.ruined,
             "ruin_trade": self.ruin_trade,
         }
@@ -88,6 +95,10 @@ class BacktestReport:
     # Compounded returns across many trades are a mathematical scaling, not a
     # forecast. Surfaced separately so the UI can label it without burying it.
     compounding_warning: str = ""
+    # Money figures, derived from the 1x row so every number on screen agrees.
+    profit: float = 0.0
+    final_equity: float = 0.0
+    max_drawdown_amount: float = 0.0
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -107,6 +118,9 @@ class BacktestReport:
             ),
             "max_drawdown_pct": round(self.max_drawdown_pct, 2),
             "total_return_pct": round(self.total_return_pct, 2),
+            "profit": round(self.profit, 2),
+            "final_equity": round(self.final_equity, 2),
+            "max_drawdown_amount": round(self.max_drawdown_amount, 2),
             "equity": self.equity,
             "risk_pct": self.risk_pct,
             "avg_stop_distance_pct": round(self.avg_stop_distance_pct, 4),
@@ -159,18 +173,26 @@ def _curve_at_leverage(
 
     values = np.asarray(curve, dtype="float64")
     peak = np.maximum.accumulate(values)
+    safe_peak = np.where(peak == 0, np.nan, peak)
     with np.errstate(divide="ignore", invalid="ignore"):
-        dd = (values - peak) / np.where(peak == 0, np.nan, peak)
-    dd = dd[np.isfinite(dd)]
-    max_dd = float(-dd.min() * 100.0) if dd.size else 0.0
+        dd_frac = (values - peak) / safe_peak
+        # Drawdown in money: how far below the running peak, in cash.
+        dd_money = peak - values
+    dd_finite = dd_frac[np.isfinite(dd_frac)]
+    max_dd_pct = float(-dd_finite.min() * 100.0) if dd_finite.size else 0.0
+    max_dd_money = float(np.nanmax(dd_money)) if dd_money.size else 0.0
 
+    final_value = float(values[-1])
     row = LeverageRow(
         leverage=leverage,
-        total_return_pct=float((values[-1] / start - 1.0) * 100.0),
-        max_drawdown_pct=max_dd if not ruined else 100.0,
-        final_equity=float(values[-1]),
+        total_return_pct=float((final_value / start - 1.0) * 100.0),
+        max_drawdown_pct=max_dd_pct if not ruined else 100.0,
+        final_equity=final_value,
         ruined=ruined,
         ruin_trade=ruin_trade,
+        start_equity=float(start),
+        profit=float(final_value - start),
+        max_drawdown_amount=max_dd_money if not ruined else float(start),
     )
     return values, row
 
@@ -299,6 +321,9 @@ def run_report(
         # different (and incompatible) number under the same label.
         max_drawdown_pct=float(rows[0].max_drawdown_pct) if rows else 0.0,
         total_return_pct=float(rows[0].total_return_pct) if rows else 0.0,
+        profit=float(rows[0].profit) if rows else 0.0,
+        final_equity=float(rows[0].final_equity) if rows else equity,
+        max_drawdown_amount=float(rows[0].max_drawdown_amount) if rows else 0.0,
         equity=equity,
         risk_pct=risk_pct,
         avg_stop_distance_pct=avg_stop_pct,

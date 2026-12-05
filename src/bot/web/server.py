@@ -59,6 +59,57 @@ class DashboardServer(ThreadingHTTPServer):
         self.data_root = Path(data_root).resolve()
 
 
+# Every POST route, explicitly enumerated. Anything not listed is a 405, so a
+# new endpoint cannot appear by accident.
+ROUTES = frozenset({"/api/backtest", "/api/catalog", "/api/catalog/refresh", "/api/sync"})
+
+
+def _route(path: str, payload: dict, server) -> dict:
+    """Dispatch a validated POST to its handler.
+
+    All three are safe by construction: none can trade, read credentials or touch
+    the execution package. Two read the catalog, one queues a data download.
+    """
+    from bot.web import tester
+
+    if path == "/api/backtest":
+        return tester.handle(payload, data_root=server.data_root)
+    if path == "/api/catalog":
+        return tester.catalog_search(payload, data_root=server.data_root)
+    if path == "/api/catalog/refresh":
+        return tester.catalog_refresh(data_root=server.data_root)
+    if path == "/api/sync":
+        return _handle_sync(payload, server)
+    raise AssertionError(f"unrouted path {path}")
+
+
+def _handle_sync(payload: dict, server) -> dict:
+    """Queue a symbol sync. Validation lives in the service, which checks the
+    symbol against the exchange catalog before anything is downloaded."""
+    from bot.web import tester
+    from bot.web.sync_service import build_service
+
+    if not isinstance(payload, dict):
+        raise tester.RequestError("request body must be a JSON object")
+
+    market = str(payload.get("market", "SPOT"))
+    symbol = str(payload.get("symbol", "")).upper()
+    timeframe = str(payload.get("timeframe", "1D"))
+    try:
+        backfill_days = int(payload.get("backfill_days", 730))
+    except (TypeError, ValueError):
+        raise tester.RequestError("backfill_days must be an integer") from None
+
+    service = build_service(server.data_root)
+    try:
+        job = service.enqueue(
+            market=market, symbol=symbol, timeframe=timeframe, backfill_days=backfill_days
+        )
+    except ValueError as exc:
+        raise tester.RequestError(str(exc)) from None
+    return {"job": job.as_row(), "pending": service.pending()}
+
+
 class DashboardHandler(BaseHTTPRequestHandler):
     server_version = "bitget-signal-bot-dashboard/0.1"
 
@@ -102,6 +153,18 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
         if path in {"/tour", "/tour.html"}:
             self._serve_tour()
+            return
+
+        if path == "/api/sync" or path == "/api/sync/jobs":
+            from bot.web.sync_service import build_service
+
+            service = build_service(self.server.data_root)
+            self._json(
+                {
+                    "pending": service.pending(),
+                    "jobs": [j.as_row() for j in service.recent(limit=20)],
+                }
+            )
             return
 
         self._text(HTTPStatus.NOT_FOUND, "not found")
@@ -161,11 +224,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
         deliberately narrow: any other POST path is a 405.
         """
         path = urlparse(self.path).path
-        if path != "/api/backtest":
+        if path not in ROUTES:
             self._drain_body()
             self._text(
                 HTTPStatus.METHOD_NOT_ALLOWED,
-                "only POST /api/backtest is available; the dashboard is otherwise read-only",
+                "only these POST routes exist: " + ", ".join(sorted(ROUTES)),
             )
             return
 
@@ -183,7 +246,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         from bot.web import tester
 
         try:
-            result = tester.handle(payload, data_root=self.server.data_root)
+            result = _route(path, payload, self.server)
         except tester.RequestError as exc:
             self._send(
                 HTTPStatus.BAD_REQUEST,

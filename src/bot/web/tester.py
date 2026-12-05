@@ -24,7 +24,8 @@ from typing import Any
 
 from bot.analytics.report import run_report
 from bot.backtest.costs import Costs
-from bot.backtest.data import DataNotFoundError, load_frame
+from bot.backtest.data import DataNotFoundError, available_series, load_frame
+from bot.data.catalog import ASSET_CLASS_LABELS, get_catalog
 from bot.strategies import STRATEGIES, get_strategy
 from bot.strategies.base import RiskParams
 
@@ -156,3 +157,60 @@ def handle(payload: dict[str, Any], *, data_root: Path) -> dict[str, Any]:
         report.expectancy_r,
     )
     return payload_out
+
+
+# --------------------------------------------------------------- catalog API
+
+
+def catalog_search(payload: dict[str, Any], *, data_root: Path, limit: int = 200) -> dict[str, Any]:
+    """Search the cached exchange listing. Read-only; no network per call.
+
+    This is what the picker shows. Every entry comes from Bitget's own listing, so
+    the set of addable symbols is the exchange's, not the caller's.
+    """
+    catalog = get_catalog(data_root)
+    query = str(payload.get("query", ""))[:32]
+    market = payload.get("market") or None
+    asset_class = payload.get("asset_class") or None
+
+    if market is not None and market not in {"SPOT", "USDT-FUTURES"}:
+        raise RequestError(f"unsupported market {market!r}")
+    if asset_class is not None and asset_class not in ASSET_CLASS_LABELS:
+        raise RequestError(f"unsupported asset class {asset_class!r}")
+
+    matches = catalog.search(
+        query=query,
+        market=market,
+        asset_class=asset_class,
+        limit=max(1, min(int(limit), 500)),
+    )
+    have = {(m, s, tf) for m, s, tf in available_series(data_root)}
+
+    rows = []
+    for entry in matches:
+        row = entry.as_row()
+        row["asset_label"] = ASSET_CLASS_LABELS.get(entry.asset_class, entry.asset_class)
+        row["timeframes_local"] = sorted(
+            tf for m, s, tf in have if m == entry.market and s == entry.symbol
+        )
+        rows.append(row)
+
+    return {
+        "fetched_at": catalog.fetched_at,
+        "total": len(catalog.entries),
+        "returned": len(rows),
+        "counts": catalog.counts(),
+        "entries": rows,
+    }
+
+
+def catalog_refresh(*, data_root: Path) -> dict[str, Any]:
+    """Force a refresh from the exchange. Network read, cached to disk."""
+    from bot.data.catalog import refresh
+
+    catalog = refresh(data_root)
+    return {
+        "fetched_at": catalog.fetched_at,
+        "total": len(catalog.entries),
+        "counts": catalog.counts(),
+    }

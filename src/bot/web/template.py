@@ -226,6 +226,82 @@ function render(s){
     : `<tr><td colspan="3" class="empty">No reports generated yet.</td></tr>`;
 
   document.getElementById("app").innerHTML = `
+       <section id="symbols">
+      <h2>Symbols <span class="muted">(add coins or tokenised stocks)</span></h2>
+      <div class="ctrl">
+        <div class="field"><label>Search</label>
+          <input id="s-query" type="text" placeholder="BTC, AAPL, TSLA…"></div>
+        <div class="field"><label>Market</label>
+          <select id="s-market">
+            <option value="">All markets</option>
+            <option value="SPOT">Spot</option>
+            <option value="USDT-FUTURES">USDT futures</option>
+          </select></div>
+        <div class="field"><label>Asset class</label>
+          <select id="s-class">
+            <option value="">All classes</option>
+            <option value="crypto">Crypto</option>
+            <option value="tokenised_stock">Tokenised stock</option>
+            <option value="etf">ETF</option>
+            <option value="commodity">Commodity</option>
+          </select></div>
+        <div class="field"><label>Timeframe</label>
+          <select id="s-tf">
+            <option value="1D">1D</option>
+            <option value="4H">4H</option>
+            <option value="1H" disabled>1H (not synced yet)</option>
+            <option value="15m">15m</option>
+          </select></div>
+        <div class="field"><label>History (days)</label>
+          <input id="s-days" type="number" value="730" min="1" max="3650" step="30"></div>
+      </div>
+      <div class="runbar">
+        <button class="btn" id="s-search">Search listing</button>
+        <button class="btn" id="s-refresh"
+          style="background:var(--panel2);color:var(--txt);border:1px solid var(--line)">
+          Refresh from exchange</button>
+        <span class="status" id="s-status">Browse the exchange listing, then add what you want.</span>
+      </div>
+      <div id="s-results"></div>
+      <div id="s-jobs"></div>
+    </section>
+
+    <section id="tester">
+      <h2>Strategy tester <span class="muted">(public data, no account needed)</span></h2>
+      <div class="ctrl" id="tester-controls">
+        <div class="field"><label>Market</label>
+          <select id="t-market"></select></div>
+        <div class="field"><label>Symbol</label>
+          <select id="t-symbol"></select></div>
+        <div class="field"><label>Timeframe</label>
+          <select id="t-timeframe"></select></div>
+        <div class="field"><label>Strategy</label>
+          <select id="t-strategy"></select></div>
+        <div class="field"><label>Equity (USDT)</label>
+          <input id="t-equity" type="number" value="1000" min="10" step="100"></div>
+        <div class="field"><label>Risk / trade (%)</label>
+          <input id="t-risk" type="number" value="1.0" min="0.01" max="20" step="0.25"></div>
+        <div class="field"><label>Stop (ATR)</label>
+          <input id="t-stop" type="number" value="2.0" min="0.1" step="0.5"></div>
+        <div class="field"><label>Take-profit (ATR)</label>
+          <input id="t-tp" type="number" value="4.0" min="0.1" step="0.5"></div>
+        <div class="field"><label>Max hold (bars)</label>
+          <input id="t-hold" type="number" value="48" min="1" step="1"></div>
+        <div class="field"><label>Fee (bps/side)</label>
+          <input id="t-fee" type="number" value="6" min="0" step="1"></div>
+        <div class="field"><label>Slippage (bps/side)</label>
+          <input id="t-slip" type="number" value="5" min="0" step="1"></div>
+        <div class="field"><label>ATR period</label>
+          <input id="t-atr" type="number" value="14" min="2" step="1"></div>
+      </div>
+      <div class="runbar">
+        <button class="btn" id="t-run">Run backtest</button>
+        <span class="status" id="t-status">Ready. Uses local public data only.</span>
+      </div>
+      <div id="t-result"></div>
+    </section>
+
+
     <div class="cards">
       <div class="card"><div class="k">Live strategies</div><div class="v">${s.counts.live}</div></div>
       <div class="card"><div class="k">Validated total</div><div class="v">${s.counts.total}</div></div>
@@ -270,41 +346,6 @@ function render(s){
       </tr></thead><tbody>${sigRows}</tbody></table>
     </section>
 
-    <section id="tester">
-      <h2>Strategy tester <span class="muted">(public data, no account needed)</span></h2>
-      <div class="ctrl" id="tester-controls">
-        <div class="field"><label>Market</label>
-          <select id="t-market"></select></div>
-        <div class="field"><label>Symbol</label>
-          <select id="t-symbol"></select></div>
-        <div class="field"><label>Timeframe</label>
-          <select id="t-timeframe"></select></div>
-        <div class="field"><label>Strategy</label>
-          <select id="t-strategy"></select></div>
-        <div class="field"><label>Equity (USDT)</label>
-          <input id="t-equity" type="number" value="1000" min="10" step="100"></div>
-        <div class="field"><label>Risk / trade (%)</label>
-          <input id="t-risk" type="number" value="1.0" min="0.01" max="20" step="0.25"></div>
-        <div class="field"><label>Stop (ATR)</label>
-          <input id="t-stop" type="number" value="2.0" min="0.1" step="0.5"></div>
-        <div class="field"><label>Take-profit (ATR)</label>
-          <input id="t-tp" type="number" value="4.0" min="0.1" step="0.5"></div>
-        <div class="field"><label>Max hold (bars)</label>
-          <input id="t-hold" type="number" value="48" min="1" step="1"></div>
-        <div class="field"><label>Fee (bps/side)</label>
-          <input id="t-fee" type="number" value="6" min="0" step="1"></div>
-        <div class="field"><label>Slippage (bps/side)</label>
-          <input id="t-slip" type="number" value="5" min="0" step="1"></div>
-        <div class="field"><label>ATR period</label>
-          <input id="t-atr" type="number" value="14" min="2" step="1"></div>
-      </div>
-      <div class="runbar">
-        <button class="btn" id="t-run">Run backtest</button>
-        <span class="status" id="t-status">Ready. Uses local public data only.</span>
-      </div>
-      <div id="t-result"></div>
-    </section>
-
     <section>
       <h2>Reports</h2>
       <table><thead><tr><th>file</th><th>modified</th><th class="num">KB</th></tr></thead>
@@ -330,12 +371,15 @@ function renderResult(r){
   const expCls = r.expectancy_r > 0 ? "pos" : "neg";
 
   const levRows = r.leverage_table.map(row => {
-    const cls = row.ruined ? 'style="color:var(--bad)"' : (row.total_return_pct > 0 ? 'style="color:var(--ok)"' : "");
+    const cls = row.ruined ? 'style="color:var(--bad)"' : (row.profit > 0 ? 'style="color:var(--ok)"' : "");
+    const sign = row.profit >= 0 ? "+" : "-";
     return `<tr ${cls}>
       <td class="num">${row.leverage}x</td>
+      <td class="num"><strong>${sign}$${Math.abs(row.profit).toLocaleString(undefined,{maximumFractionDigits:2,minimumFractionDigits:2})}</strong></td>
       <td class="num">${row.total_return_pct > 0 ? "+" : ""}${row.total_return_pct.toFixed(2)}%</td>
+      <td class="num">-$${row.max_drawdown_amount.toLocaleString(undefined,{maximumFractionDigits:2,minimumFractionDigits:2})}</td>
       <td class="num">${row.max_drawdown_pct.toFixed(1)}%</td>
-      <td class="num">${row.final_equity.toFixed(2)}</td>
+      <td class="num">$${row.final_equity.toLocaleString(undefined,{maximumFractionDigits:2,minimumFractionDigits:2})}</td>
       <td>${row.ruined
         ? `<span class="pill fail">ruined @ trade ${row.ruin_trade}</span>`
         : '<span class="pill pass">survived</span>'}</td>
@@ -374,10 +418,19 @@ function renderResult(r){
              `${fmtNum(r.avg_stop_distance_pct*100,3)}% avg stop`)}
       ${kpi("Position size", fmtNum(r.avg_position_notional,0) + " USDT",
              `implied ${r.avg_implied_leverage.toFixed(2)}x (max ${r.max_implied_leverage.toFixed(1)}x)`)}
-      ${kpi("Max drawdown", r.max_drawdown_pct.toFixed(1) + "%",
-             `@1x, ${r.risk_pct*100}% risk/trade`, r.max_drawdown_pct>25?"neg":"")}
-      ${kpi("Return @1x", (r.total_return_pct>0?"+":"") + r.total_return_pct.toFixed(2) + "%",
-             `on ${fmtNum(r.equity,0)} equity`, r.total_return_pct>0?"pos":"neg")}
+      ${kpi("Max drawdown", "-$" + r.max_drawdown_amount.toLocaleString(undefined,
+               {maximumFractionDigits:2,minimumFractionDigits:2}),
+             `${r.max_drawdown_pct.toFixed(1)}% @1x, ${r.risk_pct*100}% risk/trade`,
+             r.max_drawdown_pct>25?"neg":"")}
+      ${kpi("Profit @1x",
+             (r.profit>=0?"+":"-") + "$" + Math.abs(r.profit).toLocaleString(undefined,
+               {maximumFractionDigits:2,minimumFractionDigits:2}),
+             `on a $${fmtNum(r.equity,0)} fund  (${r.total_return_pct>0?"+":""}${r.total_return_pct.toFixed(1)}%)`,
+             r.profit>0?"pos":"neg")}
+      ${kpi("Final fund",
+             "$" + r.final_equity.toLocaleString(undefined,
+               {maximumFractionDigits:2,minimumFractionDigits:2}),
+             `started with $${fmtNum(r.equity,0)}`)}
     </div>
     ${spark}
     ${r.compounding_warning
@@ -385,13 +438,156 @@ function renderResult(r){
           <strong>Read this before the table:</strong> ${esc(r.compounding_warning)}</p>`
       : ""}
     <table>
-      <thead><tr><th>Leverage</th><th class="num">Return</th><th class="num">Max DD</th>
-        <th class="num">Final equity</th><th>Status</th></tr></thead>
+      <thead><tr><th>Leverage</th><th class="num">Profit</th><th class="num">Return</th>
+        <th class="num">Max DD ($)</th><th class="num">Max DD (%)</th>
+        <th class="num">Final fund</th><th>Status</th></tr></thead>
       <tbody>${levRows}</tbody>
     </table>
     ${notes}
     <p class="note" style="background:rgba(88,166,255,.06);border-color:rgba(88,166,255,.3);
       color:var(--dim)">${esc(r.disclaimer)}</p>`;
+}
+
+// ---------------------------------------------------------- symbol manager
+
+function setStatus(id, text, isError){
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.className = "status" + (isError ? " err" : "");
+  el.textContent = text;
+}
+
+function renderCatalog(data){
+  const rows = data.entries || [];
+  if (!rows.length){
+    document.getElementById("s-results").innerHTML =
+      '<div class="empty">No matches. Try a different search, or refresh the listing.</div>';
+    return;
+  }
+  const body = rows.map(e => {
+    const local = (e.timeframes_local || []);
+    const has = local.length
+      ? local.map(tf => `<span class="pill pass">${esc(tf)}</span>`).join(" ")
+      : '<span class="muted">not downloaded</span>';
+    const cls = e.asset_class === "tokenised_stock" ? "warn" : "";
+    return `<tr>
+      <td><strong>${esc(e.symbol)}</strong>
+        <div class="muted" style="font-size:11.5px">${esc(e.full_name || e.base_coin)}</div></td>
+      <td>${esc(e.market)}</td>
+      <td><span class="pill ${e.asset_class==="tokenised_stock"?"low":"mut"}">${esc(e.asset_label)}</span></td>
+      <td class="muted">${esc(e.market_region || "-")}</td>
+      <td>${has}</td>
+      <td style="text-align:right">
+        <button class="btn" style="padding:4px 12px;font-size:12px"
+          data-add="${esc(e.market)}" data-sym="${esc(e.symbol)}">Add</button></td>
+    </tr>`;
+  }).join("");
+
+  document.getElementById("s-results").innerHTML = `
+    <p class="status" style="padding:8px 16px">${data.returned} of ${data.total} instruments
+      shown. Listing cached ${esc(data.fetched_at || "never")}.</p>
+    <table>
+      <thead><tr><th>Symbol</th><th>Market</th><th>Class</th><th>Region</th>
+        <th>Local data</th><th></th></tr></thead>
+      <tbody>${body}</tbody>
+    </table>`;
+
+  document.querySelectorAll("[data-add]").forEach(btn => {
+    btn.addEventListener("click", () => addSymbol(btn.dataset.add, btn.dataset.sym, btn));
+  });
+}
+
+function post(path, body){
+  return fetch(path, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body),
+  }).then(async res => {
+    const data = await res.json().catch(() => ({error: "invalid response"}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  });
+}
+
+function addSymbol(market, symbol, btn){
+  const timeframe = document.getElementById("s-tf").value;
+  const days = Number(document.getElementById("s-days").value) || 730;
+  btn.disabled = true;
+  btn.textContent = "…";
+  setStatus("s-status", `Queued ${symbol} ${timeframe}. Downloading in the background…`);
+  post("/api/sync", {market, symbol, timeframe, backfill_days: days})
+    .then(d => {
+      setStatus("s-status",
+        `Queued ${symbol} ${timeframe} (job ${d.job.id}). ${d.pending} job(s) pending.`);
+      pollJobs();
+    })
+    .catch(err => {
+      setStatus("s-status", err.message, true);
+      btn.disabled = false;
+      btn.textContent = "Add";
+    });
+}
+
+function renderJobs(data){
+  const jobs = data.jobs || [];
+  if (!jobs.length){ document.getElementById("s-jobs").innerHTML = ""; return; }
+  const body = jobs.map(j => {
+    const cls = j.status === "done" ? "pass" : j.status === "error" ? "fail" : "mut";
+    return `<tr>
+      <td>${esc(j.symbol)}</td><td>${esc(j.market)}</td><td>${esc(j.timeframe)}</td>
+      <td><span class="pill ${cls}">${esc(j.status)}</span></td>
+      <td class="num">${j.bars || "-"}</td>
+      <td class="num">${j.pages || "-"}</td>
+      <td class="muted">${esc(j.error || "")}${j.truncated ? " (truncated)" : ""}</td>
+    </tr>`;
+  }).join("");
+  document.getElementById("s-jobs").innerHTML = `
+    <h3 style="padding:0 16px">Downloads</h3>
+    <table><thead><tr><th>Symbol</th><th>Market</th><th>TF</th><th>Status</th>
+      <th class="num">Bars</th><th class="num">Pages</th><th>Note</th></tr></thead>
+      <tbody>${body}</tbody></table>`;
+}
+
+let jobTimer = null;
+function pollJobs(){
+  fetch("/api/sync", {cache:"no-store"})
+    .then(r => r.json())
+    .then(d => {
+      renderJobs(d);
+      if (d.pending > 0){
+        clearTimeout(jobTimer);
+        jobTimer = setTimeout(pollJobs, 2500);
+      } else {
+        // A finished download changes the series list, so refresh the dashboard.
+        fetch("/api/state", {cache:"no-store"}).then(r => r.ok ? r.json() : null).then(s => {
+          if (s) render(s);
+        });
+      }
+    })
+    .catch(() => {});
+}
+
+function searchCatalog(){
+  const q = document.getElementById("s-query").value.trim();
+  const market = document.getElementById("s-market").value || null;
+  const asset_class = document.getElementById("s-class").value || null;
+  setStatus("s-status", "Searching the cached listing…");
+  post("/api/catalog", {query: q, market, asset_class})
+    .then(d => {
+      renderCatalog(d);
+      setStatus("s-status", `${d.returned} match(es) of ${d.total} instruments.`);
+    })
+    .catch(err => setStatus("s-status", err.message, true));
+}
+
+function refreshCatalog(){
+  setStatus("s-status", "Fetching the listing from Bitget…");
+  post("/api/catalog/refresh", {})
+    .then(d => {
+      setStatus("s-status", `Listing refreshed: ${d.total} instruments.`);
+      searchCatalog();
+    })
+    .catch(err => setStatus("s-status", err.message, true));
 }
 
 function runBacktest(){
@@ -445,6 +641,14 @@ window.addEventListener("DOMContentLoaded", () => {
     if (r.ok) render(await r.json());
   });
   document.getElementById("t-run").addEventListener("click", runBacktest);
+
+  const sSearch = document.getElementById("s-search");
+  const sRefresh = document.getElementById("s-refresh");
+  if (sSearch) sSearch.addEventListener("click", searchCatalog);
+  if (sRefresh) sRefresh.addEventListener("click", refreshCatalog);
+  const q = document.getElementById("s-query");
+  if (q) q.addEventListener("keydown", e => { if (e.key === "Enter") searchCatalog(); });
+  if (document.getElementById("s-jobs")) pollJobs();
 });
 </script>
 </body>
