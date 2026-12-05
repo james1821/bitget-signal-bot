@@ -109,3 +109,47 @@ def test_required_functions_are_defined(js: str, function: str) -> None:
 def test_no_stray_server_placeholders(js: str) -> None:
     """${opts.x} inside a JS template literal renders literally, not resolved."""
     assert "${opts." not in js
+
+
+# ---------------------------------------------- validation sparkline hover
+# The green cumulative-R line in the "Latest validation" section had no hover.
+# These assert it uses the same interactive pattern as the tester chart.
+
+
+def test_sparkline_is_interactive(js: str) -> None:
+    assert "function sparkline(points)" in js
+    assert 'id="spark-chart"' in js
+    assert 'id="spark-tip"' in js
+    assert 'id="spark-cursor"' in js
+    assert 'id="spark-dot"' in js
+
+
+def test_sparkline_has_hover_bands(js: str) -> None:
+    """Without hit rectangles there is nothing for the mouse to enter."""
+    assert "s-hit" in js
+    assert 'class="hit s-hit"' in js
+
+
+def test_sparkline_carries_its_own_y_per_point(js: str) -> None:
+    """The dot must follow the curve, not sit at the top edge."""
+    assert 'data-y="${y(v).toFixed(2)}"' in js
+    assert "hit.dataset.y" in js
+
+
+def test_sparkline_shows_a_value_in_the_tooltip(js: str) -> None:
+    assert "R</div>" in js
+    assert "after trade ${i} of ${last}" in js
+
+
+def test_sparkline_is_labelled(js: str) -> None:
+    """Value gridlines make the chart readable without hovering."""
+    assert "R</text>" in js
+    assert 'class="axis"' in js
+
+
+def test_spark_hover_is_wired_inside_render(js: str) -> None:
+    """Same rule as every other listener: attach after each rebuild."""
+    assert "function wireSparkHover()" in js
+    assert "wireSparkHover();" in js
+    render_body = js[js.index("function render(s){") :]
+    assert "wireSparkHover();" in render_body

@@ -142,20 +142,98 @@ function pill(status, isLive){
 function verdictClass(v){ return /^refus|fail/i.test(v) ? "fail"
   : /^approv|pass/i.test(v) ? "pass" : "retry"; }
 
+// Cumulative-R sparkline for the latest validation run. Interactive: hovering
+// shows the running R total at that trade, using the same hit-band technique as
+// the tester chart so the two behave consistently.
 function sparkline(points){
   if (!points || points.length < 2) return "";
+
   const w = 1000, h = 120, min = Math.min(...points, 0), max = Math.max(...points, 0);
   const span = (max - min) || 1;
   const x = i => (i / (points.length - 1)) * w;
-  const y = v => h - ((v - min) / span) * (h - 12) - 6;
+  const y = v => h - ((v - min) / span) * (h - 16) - 8;
   const path = points.map((v,i) => `${i?"L":"M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
   const zero = y(0).toFixed(1);
   const last = points[points.length-1];
   const colour = last >= 0 ? "var(--ok)" : "var(--bad)";
-  return `<svg class="chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-    <line x1="0" y1="${zero}" x2="${w}" y2="${zero}" stroke="var(--line)" stroke-dasharray="4 4"/>
-    <path d="${path}" fill="none" stroke="${colour}" stroke-width="2" vector-effect="non-scaling-stroke"/>
-  </svg>`;
+  const step = w / (points.length - 1);
+
+  // Value gridlines so the shape has a scale even without hovering.
+  const marks = [max, (max+min)/2, min].map(v =>
+    `<line x1="0" y1="${y(v).toFixed(1)}" x2="${w}" y2="${y(v).toFixed(1)}"
+       stroke="var(--line)" stroke-dasharray="2 6" opacity=".45"/>
+     <text x="4" y="${(y(v)-3).toFixed(1)}" fill="var(--dim)" font-size="10"
+       font-family="ui-monospace,monospace">${Number(v).toFixed(2)}R</text>`).join("");
+
+  const bands = points.map((v,i) =>
+    `<rect x="${(x(i) - step/2).toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${h}"
+       fill="transparent" data-i="${i}" data-v="${v}" data-y="${y(v).toFixed(2)}"
+       class="hit s-hit"/>`).join("");
+
+  return `<div class="chartwrap">
+    <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" id="spark-chart" class="chart">
+      ${marks}
+      <line x1="0" y1="${zero}" x2="${w}" y2="${zero}" stroke="var(--line)" stroke-dasharray="4 4"/>
+      <path d="${path}" fill="none" stroke="${colour}" stroke-width="2"
+        vector-effect="non-scaling-stroke"/>
+      <line id="spark-cursor" x1="0" y1="0" x2="0" y2="${h}" stroke="var(--acc)"
+        stroke-width="1" opacity="0"/>
+      <circle id="spark-dot" r="4" fill="${colour}" opacity="0"/>
+      ${bands}
+    </svg>
+    <div class="tip" id="spark-tip"></div>
+    <div class="axis"><span>trade 0</span><span>${points.length-1} trades</span></div>
+  </div>`;
+}
+
+// Hover handler for the validation sparkline. Wired after the section renders,
+// because render() replaces #app wholesale and listeners must be re-attached.
+function wireSparkHover(){
+  const svg = document.getElementById("spark-chart");
+  const tip = document.getElementById("spark-tip");
+  const cursor = document.getElementById("spark-cursor");
+  const dot = document.getElementById("spark-dot");
+  if (!svg || !tip || !cursor || !dot) return;
+
+  const hits = [...svg.querySelectorAll(".s-hit")];
+  if (!hits.length) return;
+
+  const vb = svg.viewBox.baseVal;
+  const last = hits.length - 1;
+
+  const show = (hit) => {
+    const i = Number(hit.dataset.i);
+    const v = Number(hit.dataset.v);
+    const cy = Number(hit.dataset.y);
+    const cx = Number(hit.getAttribute("x")) + Number(hit.getAttribute("width")) / 2;
+
+    cursor.setAttribute("x1", cx);
+    cursor.setAttribute("x2", cx);
+    cursor.setAttribute("opacity", "1");
+    dot.setAttribute("cx", cx);
+    dot.setAttribute("cy", isFinite(cy) ? cy : 0);
+    dot.setAttribute("opacity", "1");
+
+    const rect = svg.getBoundingClientRect();
+    const sign = v > 0 ? "+" : "";
+    tip.innerHTML = `<div class="tv">${sign}${v.toFixed(3)}R</div>
+      <div class="td">after trade ${i} of ${last}</div>`;
+    tip.style.left = ((cx / vb.width) * rect.width) + "px";
+    tip.style.top = Math.max((cy / vb.height) * rect.height - 10, 26) + "px";
+    tip.classList.add("on");
+  };
+
+  const hide = () => {
+    tip.classList.remove("on");
+    cursor.setAttribute("opacity", "0");
+    dot.setAttribute("opacity", "0");
+  };
+
+  hits.forEach(hit => {
+    hit.addEventListener("mouseenter", () => show(hit));
+    hit.addEventListener("mousemove", () => show(hit));
+  });
+  svg.addEventListener("mouseleave", hide);
 }
 
 function optionsFor(values, selected){
@@ -427,6 +505,9 @@ function render(s){
 
   populateTester(s);
   wireEvents();
+  // The validation sparkline is part of this same render, so wire it here as
+  // well; a listener attached anywhere else would be lost on the next re-render.
+  wireSparkHover();
 }
 
 function fmtNum(v, d = 2){
