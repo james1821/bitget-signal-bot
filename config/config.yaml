@@ -44,8 +44,18 @@ validation:
 
 gate:
   min_os_trades: 100
-  # Lower bound of the 95% Wilson interval on win rate.
+  # Lower bound of the 95% Wilson interval on win rate. Used directly only in
+  # "absolute" mode (below).
   min_wilson_lower: 0.70
+  # Win-rate test mode. "breakeven" compares the Wilson LOWER bound against the
+  # breakeven win rate implied by the strategy's own realised avg win/loss
+  # (a 2R trend system breaks even at ~33% wins, so a flat 70% test could
+  # never pass one -- see gate.py). "absolute" restores the historic flat test.
+  win_rate_mode: breakeven
+  # Required margin of the Wilson lower bound above breakeven.
+  win_rate_margin: 0.05
+  # Weak absolute floor in breakeven mode.
+  min_wilson_absolute_floor: 0.25
   min_profit_factor: 1.30
   min_expectancy_r: 0.0
   max_drawdown_pct: 25.0

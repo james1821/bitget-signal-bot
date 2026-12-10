@@ -57,6 +57,14 @@ class ValidationConfig(BaseModel):
 class GateConfig(BaseModel):
     min_os_trades: int = 100
     min_wilson_lower: float = 0.70
+    # Win-rate test mode. "breakeven" (default) compares the Wilson lower bound
+    # against the breakeven win rate implied by the strategy's own realised
+    # avg win/loss -- the statistically meaningful test, and the only one a
+    # 2R trend system (breakeven ~33% wins) can ever pass. "absolute" restores
+    # the historic flat min_wilson_lower test. See bot/gate/gate.py.
+    win_rate_mode: str = "breakeven"
+    win_rate_margin: float = 0.05
+    min_wilson_absolute_floor: float = 0.25
     min_profit_factor: float = 1.30
     min_expectancy_r: float = 0.0
     max_drawdown_pct: float = 25.0

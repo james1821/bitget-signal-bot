@@ -9,6 +9,26 @@ A gate that lets many strategies through is not strict, it is decorative.
 
 Every threshold comes from config, and every decision records *why* each
 criterion failed so the output can be audited rather than trusted.
+
+One criterion is worth explaining in detail, because it changed shape:
+
+**Win-rate criterion (breakeven-relative mode, the default).** The historical
+test demanded a Wilson lower bound of 0.70 -- a 70% win rate -- regardless of
+the strategy's reward/risk. That is mathematically incompatible with trend
+following: a system targeting 2R breaks even at a ~33% win rate, so NO trend
+strategy could ever pass, however profitable. The criterion now instead asks
+the statistically meaningful question: does the Wilson LOWER bound on the win
+rate exceed the breakeven win rate implied by the strategy's OWN realised
+avg win / avg loss, by a configurable margin? A 2R trend system with a 0.40
+lower bound beats its 0.33 breakeven -- genuine evidence of edge. A 0.2R
+reversion system with a 0.80 win rate but a 0.83 breakeven still fails, which
+is the degenerate case the old test existed to catch. The absolute-floor
+parameter (``min_wilson_absolute_floor``) keeps a weak guard against
+pathologically low win rates. ``win_rate_mode="absolute"`` restores the
+historic 0.70 test exactly. The expectancy, profit-factor-lower-bound and
+Deflated Sharpe criteria are unchanged and remain the hard statistical core:
+breakeven-relative mode makes the win-rate test *correct*, not *easier* --
+a strategy must still clear PF-lower >= 1.30 and DSR >= 0.95.
 """
 
 from __future__ import annotations
@@ -38,6 +58,12 @@ class GateThresholds:
 
     min_os_trades: int = 100
     min_wilson_lower: float = 0.70
+    # Breakeven-relative win-rate test (default): require the Wilson lower
+    # bound to exceed the breakeven win rate implied by the realised
+    # avg_win/avg_loss by this margin, and to clear the absolute floor.
+    win_rate_mode: str = "breakeven"
+    win_rate_margin: float = 0.05
+    min_wilson_absolute_floor: float = 0.25
     min_profit_factor: float = 1.30
     min_expectancy_r: float = 0.0
     max_drawdown_pct: float = 25.0
@@ -63,9 +89,15 @@ class GateThresholds:
         for name, value in (
             ("min_wilson_lower", self.min_wilson_lower),
             ("min_deflated_sharpe", self.min_deflated_sharpe),
+            ("win_rate_margin", self.win_rate_margin),
+            ("min_wilson_absolute_floor", self.min_wilson_absolute_floor),
         ):
             if not 0.0 <= value <= 1.0:
                 raise ValueError(f"{name} must be a proportion in [0, 1]")
+        if self.win_rate_mode not in {"breakeven", "absolute"}:
+            raise ValueError(
+                f"win_rate_mode must be 'breakeven' or 'absolute', got {self.win_rate_mode!r}"
+            )
         # Ratios that are unbounded above.
         if self.min_profit_factor < 0.0:
             raise ValueError("min_profit_factor must be non-negative")
@@ -162,14 +194,48 @@ def evaluate_gate(
     )
 
     # 2. Win rate, judged by the Wilson LOWER bound, never the point estimate.
+    #    Breakeven-relative (default): the lower bound must beat the breakeven
+    #    win rate implied by the strategy's own realised avg win/loss, by the
+    #    configured margin, and clear the absolute floor. See module docstring.
     lower = report.win_rate_ci.lower
+    if thresholds.win_rate_mode == "absolute":
+        win_passed = lower >= thresholds.min_wilson_lower
+        win_required = f">= {thresholds.min_wilson_lower:.2f} (absolute)"
+        win_detail = f"observed win rate {m['win_rate'] * 100:.1f}% over {trades} trades"
+    else:
+        avg_win = float(m.get("avg_win_r", 0.0) or 0.0)
+        avg_loss = float(m.get("avg_loss_r", 0.0) or 0.0)
+        if avg_win > 0 and avg_loss < 0:
+            breakeven = abs(avg_loss) / (avg_win + abs(avg_loss))
+            required_be = breakeven + thresholds.win_rate_margin
+            win_passed = lower >= required_be and lower >= thresholds.min_wilson_absolute_floor
+            win_required = (
+                f">= breakeven {breakeven:.3f} + {thresholds.win_rate_margin:.2f}"
+                f" and >= {thresholds.min_wilson_absolute_floor:.2f} floor"
+            )
+            win_detail = (
+                f"observed win rate {m['win_rate'] * 100:.1f}% over {trades} trades; "
+                f"breakeven win rate from realised avg win/loss is {breakeven:.3f}"
+            )
+        elif avg_win > 0 and avg_loss == 0.0:
+            # No losses at all: expectancy carries it; win rate is perfect.
+            win_passed = lower >= thresholds.min_wilson_absolute_floor
+            win_required = f">= {thresholds.min_wilson_absolute_floor:.2f} floor (no losses)"
+            win_detail = f"observed win rate {m['win_rate'] * 100:.1f}% over {trades} trades; no losing trades"
+        else:
+            win_passed = False
+            win_required = "positive avg win and avg loss to derive breakeven"
+            win_detail = (
+                f"observed win rate {m['win_rate'] * 100:.1f}% over {trades} trades; "
+                f"avg_win_r={avg_win:.3f} avg_loss_r={avg_loss:.3f}"
+            )
     criteria.append(
         Criterion(
             "win_rate_wilson_lower",
-            lower >= thresholds.min_wilson_lower,
+            win_passed,
             round(lower, 4),
-            f">= {thresholds.min_wilson_lower:.2f}",
-            f"observed win rate {m['win_rate'] * 100:.1f}% over {trades} trades",
+            win_required,
+            win_detail,
         )
     )
 

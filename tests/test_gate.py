@@ -143,21 +143,63 @@ def test_too_few_trades_is_rejected() -> None:
 
 
 def test_win_rate_judged_on_lower_bound_not_point_estimate() -> None:
-    """74% observed with a Wilson lower bound of 0.66 must FAIL the 0.70 gate."""
-    decision = evaluate_gate(_report(win_rate=0.74, wilson_lower=0.66), TH, history_days=3000)
+    """The LOWER bound is judged, never the point estimate.
+
+    _report() defaults to avg_win=1.0, avg_loss=-1.0, so breakeven is 0.50 and
+    the required lower bound is 0.50 + 0.05 margin = 0.55. A 0.54 lower bound
+    under a 74% point estimate must therefore FAIL.
+    """
+    decision = evaluate_gate(_report(win_rate=0.74, wilson_lower=0.54), TH, history_days=3000)
     failed = {c.name for c in decision.failures}
     assert "win_rate_wilson_lower" in failed
     criterion = next(c for c in decision.criteria if c.name == "win_rate_wilson_lower")
+    assert criterion.observed == pytest.approx(0.54)
+
+
+def test_absolute_mode_restores_the_historic_070_test() -> None:
+    """win_rate_mode='absolute' is the pre-Phase-D behaviour, exactly:
+    74% observed with a 0.66 lower bound fails the 0.70 gate."""
+    absolute = GateThresholds(win_rate_mode="absolute")
+    decision = evaluate_gate(_report(win_rate=0.74, wilson_lower=0.66), absolute, history_days=3000)
+    assert "win_rate_wilson_lower" in {c.name for c in decision.failures}
+    criterion = next(c for c in decision.criteria if c.name == "win_rate_wilson_lower")
     assert criterion.observed == pytest.approx(0.66)
 
+    passing = evaluate_gate(_report(win_rate=0.75, wilson_lower=0.72), absolute, history_days=3000)
+    assert "win_rate_wilson_lower" not in {c.name for c in passing.failures}
 
-def test_exactly_70_percent_observed_fails_the_70_percent_lower_bound() -> None:
-    """The headline anti-self-deception case: 70/100 gives a 0.604 lower bound."""
-    decision = evaluate_gate(
-        _report(win_rate=0.70, wilson_lower=0.6041, trades=100), TH, history_days=3000
-    )
-    assert decision.verdict is Verdict.FAIL
+
+def test_trend_profile_passes_breakeven_relative_win_test() -> None:
+    """A 2R trend profile: 36% wins, Wilson lower 0.31, avg win +2.0R,
+    avg loss -1.0R -> breakeven 0.333, required 0.383... lower 0.31 fails by
+    margin, but with lower 0.40 it passes -- the case the absolute 0.70 test
+    made impossible. Expectancy/PF/DSR still gate it separately."""
+    report = _report(win_rate=0.36, wilson_lower=0.40, wilson_upper=0.44, expectancy=0.08)
+    report.metrics["avg_win_r"] = 2.0
+    report.metrics["avg_loss_r"] = -1.0
+    decision = evaluate_gate(report, TH, history_days=3000)
+    assert "win_rate_wilson_lower" not in {c.name for c in decision.failures}
+
+
+def test_degenerate_high_win_rate_still_fails_breakeven_test() -> None:
+    """0.2R reversion profile: 80% wins but avg win 0.2 / avg loss -1.0 ->
+    breakeven 0.833, required 0.883. A 0.74 lower bound fails -- correctly."""
+    report = _report(win_rate=0.80, wilson_lower=0.74, wilson_upper=0.85, expectancy=0.05)
+    report.metrics["avg_win_r"] = 0.2
+    report.metrics["avg_loss_r"] = -1.0
+    decision = evaluate_gate(report, TH, history_days=3000)
     assert "win_rate_wilson_lower" in {c.name for c in decision.failures}
+    criterion = next(c for c in decision.criteria if c.name == "win_rate_wilson_lower")
+    assert "breakeven" in str(criterion.required)
+
+
+def test_invalid_win_rate_mode_is_rejected() -> None:
+    with pytest.raises(ValueError):
+        GateThresholds(win_rate_mode="lenient")
+    with pytest.raises(ValueError):
+        GateThresholds(win_rate_margin=1.5)
+    with pytest.raises(ValueError):
+        GateThresholds(min_wilson_absolute_floor=-0.1)
 
 
 def test_negative_expectancy_is_rejected() -> None:
@@ -284,6 +326,7 @@ def test_relaxing_thresholds_can_approve_a_marginal_report() -> None:
     lenient = GateThresholds(
         min_os_trades=100,
         min_wilson_lower=0.60,
+        win_rate_mode="absolute",
         min_profit_factor=1.0,
         min_deflated_sharpe=0.5,
         require_parameter_robustness=False,

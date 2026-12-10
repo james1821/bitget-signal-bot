@@ -611,6 +611,9 @@ def gate(
     thresholds = GateThresholds(
         min_os_trades=cfg.gate.min_os_trades,
         min_wilson_lower=cfg.gate.min_wilson_lower,
+        win_rate_mode=cfg.gate.win_rate_mode,
+        win_rate_margin=cfg.gate.win_rate_margin,
+        min_wilson_absolute_floor=cfg.gate.min_wilson_absolute_floor,
         min_profit_factor=cfg.gate.min_profit_factor,
         min_expectancy_r=cfg.gate.min_expectancy_r,
         max_drawdown_pct=cfg.gate.max_drawdown_pct,
