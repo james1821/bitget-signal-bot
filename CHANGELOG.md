@@ -3,6 +3,37 @@
 Notable changes, grouped by phase. This project is research tooling: nothing here
 constitutes a guarantee, and no version places orders.
 
+## Profitability improvements (Phases A–E)
+
+A measured pass over the research pipeline: baseline walk-forward on every
+downloaded series, then engine, strategy, gate and search improvements. Nothing
+here is claimed profitable; the gate still decides, and on current data it still
+refuses everything (see below).
+
+- **Engine exit rules** (`RiskParams`): Chandelier trailing stop, breakeven
+  move, re-entry cooldown and a minimum-edge cost filter, all causal by
+  construction (levels derived from bars strictly before the bar under test)
+  and pinned by prefix-recompute tests. Per-bar stop/target overrides in
+  `Signals` are now actually applied, read from the signal bar.
+- **Degenerate-ATR guard**: flat early-series bars decay ATR to float noise,
+  which divided any move into absurd R-multiples (-39,729R worst trade).
+  Entries with signal-bar ATR below 1e-4 of price are refused.
+- **`regime_trend`** strategy: EMA-cross direction gated on detected bull/bear
+  regimes, flat in sideways (including warm-up).
+- **Gate win-rate criterion** is now breakeven-relative by default: the Wilson
+  lower bound must beat the breakeven win rate implied by the strategy's own
+  realised avg win/loss (a 2R trend system breaks even at ~33% wins, so the
+  old flat 0.70 test could never pass one) by a configurable margin, plus a
+  weak absolute floor. `win_rate_mode: absolute` restores the historic test.
+  Expectancy, PF-lower-bound and DSR criteria are unchanged.
+- **Search outcome (2026-12)**: nothing passes the gate. Closest are
+  `momentum_vol` + trailing exits on BTC 1D (OOS +0.21R, PF-lower 1.23 vs 1.30
+  required, DSR 0.31 vs 0.95) and the `trend_and_reversion` combination
+  (+0.22R). BTC 4H remains cost-dominated (~0 expectancy for every family);
+  reversion families lose consistently. The binding constraints are
+  `profit_factor_lower` and `deflated_sharpe` -- statistical confidence after
+  correcting for the configurations searched -- not the win-rate test.
+
 ## Phase 7 — Order execution (opt-in, OFF by default)
 
 Execution is **disabled by default** (`mode: off`). Nothing is sent until trading
