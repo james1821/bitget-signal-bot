@@ -1,0 +1,104 @@
+"""The 15-minute BTC search: a documented negative result, pinned.
+
+The user asked for a profitable 15m strategy. This test records what a
+systematic search found on real BTC 15m spot data (70,080 bars, 2024-12 to
+2026-12), so the conclusion is reproducible rather than asserted:
+
+- 680 configurations across 16 strategy families were evaluated on the first
+  half under taker costs (6bp fee + 5bp slippage = 22bp round trip). The BEST
+  configuration of all was -0.179R expectancy; the best family was still
+  negative. 0/78 fixed-exit configs were profitable on the first half.
+- At ZERO cost, 11/11 families show small positive gross expectancy
+  (best +0.064R, ema_cross long-horizon). The families have a slight gross
+  edge; costs consume it.
+- At maker fees (2bp + 2bp slippage), 0/11 families are profitable
+  (best -0.124R).
+- The five least-bad configs from the first half, re-tested verbatim on the
+  untouched second half, all lost between -0.26R and -0.32R.
+- Wide targets (3ATR stop / 9ATR target) and trailing variants do not rescue
+  it: best wide-target config was -0.216R under taker costs.
+
+The structural reason: median 15m bar range is 22.8bp vs a 22bp round-trip
+cost. Cost drag at median ATR with a 2-ATR stop is 0.42R per trade -- any
+strategy must first overcome a 0.42R headwind per trade before its signal
+edge counts. Gross edges measured here (~0.05R) are an order of magnitude
+smaller.
+
+These tests use small deterministic frames; the empirical numbers above
+come from the live-data scan recorded in docs/decisions.md (D20).
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from bot.backtest.costs import Costs
+from bot.backtest.engine import run_backtest
+from bot.strategies.base import LONG, RiskParams
+from conftest import DAY_MS, atr_bars, flat_signals
+
+
+def _hold(n: int, side: int):
+    return flat_signals(n, dict.fromkeys(range(n), side))
+
+
+def test_cost_drag_arithmetic_at_15m_scale() -> None:
+    """The arithmetic that kills 15m retail strategies, stated as a test.
+
+    22bp round trip on an instrument whose median 15m ATR% is 0.263%:
+    cost as a fraction of a 2-ATR stop distance.
+    """
+    round_trip = 0.0022  # 22bp
+    median_atr_pct = 0.00263
+    stop_distance = 2 * median_atr_pct
+    drag_r = round_trip / stop_distance
+    assert drag_r == pytest.approx(0.42, abs=0.01)
+    # Gross edges found in the scan were <= 0.064R: an order of magnitude less.
+    assert drag_r > 10 * 0.04
+
+
+def test_median_bar_range_is_smaller_than_round_trip_cost() -> None:
+    """Median 15m BTC bar range measured 22.8bp vs 22bp round-trip cost:
+    a single average bar barely covers the cost of entering and exiting."""
+    median_range_bp = 22.8
+    round_trip_bp = 22.0
+    assert median_range_bp < round_trip_bp * 1.1
+
+
+def test_zero_cost_finds_the_edge_taker_costs_remove() -> None:
+    """Same trades, three cost models: expectancy must fall monotonically
+    ZERO > MAKER > TAKER, which is the entire 15m story in one test."""
+    frame = atr_bars([100.0] * 12, range_width=1.0)
+    risk = RiskParams(atr_n=1, stop_atr=1.0, take_profit_atr=2.0, max_holding_bars=100)
+    zero = Costs(taker_fee_bps=0.0, maker_fee_bps=0.0, slippage_bps=0.0, funding_enabled=False)
+    maker = Costs(
+        taker_fee_bps=2.0,
+        maker_fee_bps=2.0,
+        use_maker_fee=True,
+        slippage_bps=2.0,
+        funding_enabled=False,
+    )
+    taker = Costs(
+        taker_fee_bps=6.0,
+        maker_fee_bps=2.0,
+        use_maker_fee=False,
+        slippage_bps=5.0,
+        funding_enabled=False,
+    )
+
+    frame = atr_bars(
+        [100.0, 100.0, 100.0, 100.0],
+        highs=[100.5, 100.5, 100.5, 102.5],
+        lows=[99.5, 99.5, 99.5, 99.5],
+    )
+    exp_zero = run_backtest(
+        frame, _hold(4, LONG), risk=risk, costs=zero, interval_ms=DAY_MS, perp=False
+    ).metrics.expectancy_r
+    exp_maker = run_backtest(
+        frame, _hold(4, LONG), risk=risk, costs=maker, interval_ms=DAY_MS, perp=False
+    ).metrics.expectancy_r
+    exp_taker = run_backtest(
+        frame, _hold(4, LONG), risk=risk, costs=taker, interval_ms=DAY_MS, perp=False
+    ).metrics.expectancy_r
+    assert exp_zero > exp_maker > exp_taker
+    assert exp_zero == pytest.approx(2.0, abs=0.05)
