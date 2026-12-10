@@ -19,6 +19,7 @@ Long and short are always both implemented; there is no long-only shortcut.
 from __future__ import annotations
 
 import itertools
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -58,18 +59,98 @@ class RiskParams:
     # 'stop_first' is the conservative assumption when a bar's range covers both
     # levels: assume the loss was taken before the target.
     intrabar_priority: str = "stop_first"
+    # Trailing (Chandelier) stop distance in ATR multiples; 0 disables it. The
+    # level applied on bar j is derived from the favourable extreme through bar
+    # j-1 only, and it can only ever move in the position's favour.
+    trail_atr: float = 0.0
+    # Move the stop to the entry price once the favourable excursion reaches
+    # this many ATRs (measured with the entry bar's ATR). 0 disables it.
+    breakeven_atr: float = 0.0
+    # Minimum bars between an exit bar and the next entry bar. 1 forbids
+    # re-entering on the exit bar itself; 0 keeps the historic behaviour where
+    # a reversal closes and reopens on the same bar.
+    cooldown_bars: int = 0
+    # Refuse entries whose stop distance is worth less than this multiple of
+    # the round-trip cost. An entry risking less than its own costs cannot win.
+    min_risk_cost_multiple: float = 0.0
 
     def __post_init__(self) -> None:
         if self.stop_atr <= 0 or self.take_profit_atr <= 0:
             raise ValueError("stop and take-profit multiples must be positive")
+        for name, value in (
+            ("stop_atr", self.stop_atr),
+            ("take_profit_atr", self.take_profit_atr),
+            ("trail_atr", self.trail_atr),
+            ("breakeven_atr", self.breakeven_atr),
+            ("min_risk_cost_multiple", self.min_risk_cost_multiple),
+        ):
+            if not math.isfinite(value):
+                raise ValueError(f"{name} must be finite, got {value!r}")
+        for name, value in (
+            ("trail_atr", self.trail_atr),
+            ("breakeven_atr", self.breakeven_atr),
+            ("min_risk_cost_multiple", self.min_risk_cost_multiple),
+        ):
+            if value < 0:
+                raise ValueError(f"{name} must be non-negative")
         if self.max_holding_bars < 1:
             raise ValueError("max_holding_bars must be >= 1")
+        if self.cooldown_bars < 0:
+            raise ValueError("cooldown_bars must be non-negative")
         if self.intrabar_priority not in {"stop_first", "target_first"}:
             raise ValueError("intrabar_priority must be 'stop_first' or 'target_first'")
 
     @property
     def reward_risk(self) -> float:
         return self.take_profit_atr / self.stop_atr
+
+    @property
+    def trailing_enabled(self) -> bool:
+        return self.trail_atr > 0 or self.breakeven_atr > 0
+
+    @classmethod
+    def fixed(
+        cls, stop_atr: float = 2.0, take_profit_atr: float = 4.0, **kwargs: Any
+    ) -> RiskParams:
+        """Classic fixed stop + fixed target: the historic default behaviour."""
+        return cls(stop_atr=stop_atr, take_profit_atr=take_profit_atr, **kwargs)
+
+    @classmethod
+    def trailing(
+        cls,
+        stop_atr: float = 2.0,
+        trail_atr: float = 3.0,
+        take_profit_atr: float = 25.0,
+        **kwargs: Any,
+    ) -> RiskParams:
+        """Chandelier trailing stop. The fixed target sits far away purely as a
+        catastrophe cap; the trailing stop is the real exit, so trend systems
+        are not capped at an arbitrary 2R."""
+        return cls(
+            stop_atr=stop_atr,
+            take_profit_atr=take_profit_atr,
+            trail_atr=trail_atr,
+            **kwargs,
+        )
+
+    @classmethod
+    def breakeven_trailing(
+        cls,
+        stop_atr: float = 2.0,
+        trail_atr: float = 3.0,
+        breakeven_atr: float = 1.0,
+        take_profit_atr: float = 25.0,
+        **kwargs: Any,
+    ) -> RiskParams:
+        """Breakeven move first, then a trailing stop: protect the entry price
+        once the trade has moved ~1R in favour, then let the trail run it."""
+        return cls(
+            stop_atr=stop_atr,
+            take_profit_atr=take_profit_atr,
+            trail_atr=trail_atr,
+            breakeven_atr=breakeven_atr,
+            **kwargs,
+        )
 
 
 @dataclass(slots=True)
@@ -85,6 +166,22 @@ class Signals:
         for value in valid:
             if int(value) not in (LONG, SHORT, FLAT):
                 raise ValueError(f"position must be -1/0/1, got {value!r}")
+        # Per-bar ATR-multiple overrides, when supplied, are indexed at the
+        # SIGNAL bar: the engine applies bar j-1's override to the fill at bar
+        # j's open, so an override can never react to the fill bar itself.
+        # NaN means "use the RiskParams value for this bar".
+        n = len(self.position)
+        for label, series in (
+            ("stop_atr", self.stop_atr),
+            ("take_profit_atr", self.take_profit_atr),
+        ):
+            if series is None:
+                continue
+            if len(series) != n:
+                raise ValueError(f"{label} override length {len(series)} != position length {n}")
+            present = series.dropna()
+            if bool((present <= 0).any()):
+                raise ValueError(f"{label} overrides must be positive where given")
 
     @property
     def long_entries(self) -> pd.Series:
@@ -159,7 +256,14 @@ class Candidate:
     @property
     def key(self) -> str:
         params = ",".join(f"{k}={v}" for k, v in sorted(self.strategy.params.items()))
-        return f"{self.strategy.name}[{params}]|{self.risk.stop_atr}/{self.risk.take_profit_atr}"
+        base = f"{self.strategy.name}[{params}]|{self.risk.stop_atr}/{self.risk.take_profit_atr}"
+        # Trailing/breakeven variants share stop/tp with each other, so without
+        # this they would collide with the fixed exit rule in fold records.
+        if self.risk.trail_atr > 0:
+            base += f"|trail={self.risk.trail_atr:g}"
+        if self.risk.breakeven_atr > 0:
+            base += f"|be={self.risk.breakeven_atr:g}"
+        return base
 
 
 def build_candidates(
@@ -173,3 +277,17 @@ def build_candidates(
             for risk in risks:
                 out.append(Candidate(cls(**params), risk))
     return out
+
+
+def risk_sets() -> dict[str, RiskParams]:
+    """Named exit-rule sets for the broad search.
+
+    Kept in one place so every search path compares exactly the same exit
+    rules. The sets differ ONLY in exit logic, which is the variable being
+    measured; entry signals, costs and windows are held constant.
+    """
+    return {
+        "fixed_2_4": RiskParams.fixed(stop_atr=2.0, take_profit_atr=4.0),
+        "trail_3": RiskParams.trailing(stop_atr=2.0, trail_atr=3.0),
+        "be_trail": RiskParams.breakeven_trailing(stop_atr=2.0, trail_atr=3.0, breakeven_atr=1.0),
+    }

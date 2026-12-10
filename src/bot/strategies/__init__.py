@@ -6,7 +6,9 @@ backtester and gate all see the same set.
 
 from __future__ import annotations
 
-from bot.strategies.base import Candidate, Strategy, build_candidates
+from collections.abc import Iterable
+
+from bot.strategies.base import Candidate, RiskParams, Strategy, build_candidates
 from bot.strategies.bollinger import BollingerReversion
 from bot.strategies.combined import PRESETS, CombinedStrategy, build_preset, preset_labels
 from bot.strategies.donchian_breakout import DonchianBreakout
@@ -60,11 +62,14 @@ def get_strategy(name: str) -> type[Strategy]:
         raise KeyError(f"unknown strategy {name!r}; available: {', '.join(STRATEGIES)}") from None
 
 
-def all_candidates(strategy_names: list[str] | None = None) -> list[Candidate]:
+def all_candidates(
+    strategy_names: list[str] | None = None,
+    risk_grid: Iterable[RiskParams] | None = None,
+) -> list[Candidate]:
     classes = (
         [get_strategy(n) for n in strategy_names] if strategy_names else list(STRATEGIES.values())
     )
-    return build_candidates(classes)
+    return build_candidates(classes, risk_grid)
 
 
 __all__ = [

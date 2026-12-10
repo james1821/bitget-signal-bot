@@ -18,6 +18,7 @@ Every threshold comes from config so the gate is auditable.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -27,6 +28,7 @@ import pandas as pd
 from bot.backtest.costs import Costs
 from bot.backtest.data import is_perp
 from bot.strategies import all_candidates
+from bot.strategies.base import RiskParams
 from bot.validation.montecarlo import MonteCarloReport, monte_carlo
 from bot.validation.regimes import RegimeReport, attach_regimes, evaluate_regimes
 from bot.validation.robustness import RobustnessReport, evaluate_robustness
@@ -175,6 +177,7 @@ def validate(
     max_drawdown_pct: float = 25.0,
     risk_per_trade: float = 0.01,
     check_robustness: bool = True,
+    risk_grid: Iterable[RiskParams] | None = None,
 ) -> ValidationReport:
     """Run the full pipeline and return an auditable report.
 
@@ -183,7 +186,7 @@ def validate(
     assuming the entire account is committed to each trade.
     """
     perp = is_perp(market)
-    candidates = all_candidates(strategy_names)
+    candidates = all_candidates(strategy_names, risk_grid=risk_grid)
 
     oos = walk_forward(frame, candidates, interval=interval, costs=costs, perp=perp, cfg=wf)
     metrics = oos_metrics(oos, risk_per_trade=risk_per_trade)

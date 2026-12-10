@@ -44,7 +44,7 @@ def warmup_bars(candidate: Candidate) -> int:
     """
     params = candidate.strategy.params
     needed = candidate.risk.atr_n
-    for key in ("slow", "channel", "bb_n"):
+    for key in ("slow", "channel", "bb_n", "trend_n", "period", "adx_n"):
         if key in params:
             needed = max(needed, int(params[key]))
     if "n" in params:
@@ -53,6 +53,10 @@ def warmup_bars(candidate: Candidate) -> int:
         needed = max(needed, int(params["mom_n"]) * 3)
     if "vol_n" in params:
         needed = max(needed, int(params["vol_n"]))
+    if "trend_n" in params:
+        # Regime labels need the trend window plus the slope lookback before
+        # the first non-default label can appear.
+        needed = max(needed, int(params["trend_n"]) + int(params.get("slope_n", 20)))
     if candidate.strategy.name == "bollinger":
         needed = max(needed, 50)
     if candidate.strategy.name == "rsi_reversion":

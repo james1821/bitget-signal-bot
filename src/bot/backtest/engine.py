@@ -15,9 +15,17 @@ Execution model
 2. While a position is open, its stop and target are checked against bar ``j``'s
    high/low. If both are inside the bar's range, ``intrabar_priority`` decides,
    defaulting to the pessimistic assumption that the stop filled first.
+   With a trailing stop and/or breakeven move configured, the stop level used
+   on bar ``j`` is derived only from bars strictly before ``j`` (the favourable
+   extreme is folded in at each bar's end, and the ATR used is bar ``j-1``'s),
+   so the trail can never react to the bar currently being tested. An exit at
+   a tightened level is recorded with reason ``"trail"``, not ``"stop"``.
 3. A gap through the stop fills at the open, not at the stop price.
-4. Positions still open after ``max_holding_bars`` are closed at that bar's close.
-5. Costs (fee + slippage) are charged on entry and exit; funding accrues per bar
+4. After an exit, ``cooldown_bars`` bars must pass before a new entry may fill.
+   Entries whose stop distance is worth less than ``min_risk_cost_multiple``
+   times the round-trip cost are refused outright rather than entered.
+5. Positions still open after ``max_holding_bars`` are closed at that bar's close.
+6. Costs (fee + slippage) are charged on entry and exit; funding accrues per bar
    held on perpetual markets.
 """
 
@@ -31,7 +39,7 @@ import pandas as pd
 from bot.backtest.costs import Costs, apply_slippage, funding_series
 from bot.backtest.metrics import Metrics, compute_metrics
 from bot.features.indicators import atr
-from bot.strategies.base import FLAT, LONG, RiskParams, Signals
+from bot.strategies.base import FLAT, LONG, SHORT, RiskParams, Signals
 
 EPS = 1e-12
 
@@ -109,6 +117,16 @@ def run_backtest(
 
     n = len(frame)
     desired = position_series.to_numpy(dtype="int16")
+    stop_overrides = (
+        signals.stop_atr.reset_index(drop=True).to_numpy(dtype="float64")
+        if signals.stop_atr is not None
+        else None
+    )
+    tp_overrides = (
+        signals.take_profit_atr.reset_index(drop=True).to_numpy(dtype="float64")
+        if signals.take_profit_atr is not None
+        else None
+    )
 
     trades: list[dict[str, float]] = []
     equity_curve = np.full(n, np.nan, dtype="float64")
@@ -120,6 +138,9 @@ def run_backtest(
     entry_index = 0
     entry_capital = 1.0
     funding_accrued = 0.0
+    last_exit_index: int | None = None
+    best_extreme = 0.0
+    atr_at_entry = 0.0
     exposure_bars = 0
     fee_paid_total = 0.0
     funding_paid_total = 0.0
@@ -132,6 +153,7 @@ def run_backtest(
 
     def close_position(j: int, price: float, reason: str) -> None:
         nonlocal equity, pos, funding_accrued, fee_paid_total, funding_paid_total
+        nonlocal last_exit_index
         side = pos
         gross_per_unit = side * (price - entry_price)
         fees_per_unit = (entry_price + price) * costs.fee_rate
@@ -165,6 +187,7 @@ def run_backtest(
         fee_paid_total += fees_per_unit * entry_capital / entry_price
         funding_paid_total += -funding_accrued * entry_capital / entry_price
         pos = FLAT
+        last_exit_index = j
         funding_accrued = 0.0
 
     for j in range(1, n):
@@ -176,16 +199,45 @@ def run_backtest(
             close_position(j, price, "signal")
         if pos == FLAT and wanted != FLAT:
             atr_prev = atr_values[j - 1]
-            if np.isfinite(atr_prev) and atr_prev > 0:
-                pos = LONG if wanted > 0 else -1
-                entry_price = apply_slippage(
-                    opens[j], pos, opening=True, slippage_rate=costs.slippage_rate
-                )
-                stop_price = entry_price - pos * risk.stop_atr * atr_prev
-                target_price = entry_price + pos * risk.take_profit_atr * atr_prev
-                entry_index = j
-                entry_capital = equity
-                funding_accrued = 0.0
+            cooldown_ok = last_exit_index is None or (j - last_exit_index) >= risk.cooldown_bars
+            if np.isfinite(atr_prev) and atr_prev > 0 and cooldown_ok:
+                # Per-bar overrides are indexed at the signal bar (j-1), so the
+                # levels for this fill depend only on data known before it.
+                stop_mult = risk.stop_atr
+                tp_mult = risk.take_profit_atr
+                if (
+                    stop_overrides is not None
+                    and np.isfinite(stop_overrides[j - 1])
+                    and stop_overrides[j - 1] > 0
+                ):
+                    stop_mult = float(stop_overrides[j - 1])
+                if (
+                    tp_overrides is not None
+                    and np.isfinite(tp_overrides[j - 1])
+                    and tp_overrides[j - 1] > 0
+                ):
+                    tp_mult = float(tp_overrides[j - 1])
+                # Minimum-edge filter: a stop distance worth less than its own
+                # round-trip cost can only lose money, so refuse the entry.
+                edge_ok = True
+                if risk.min_risk_cost_multiple > 0:
+                    edge_ok = stop_mult * atr_prev >= (
+                        risk.min_risk_cost_multiple * opens[j] * costs.round_trip_cost_rate()
+                    )
+                if edge_ok:
+                    pos = LONG if wanted > 0 else -1
+                    entry_price = apply_slippage(
+                        opens[j], pos, opening=True, slippage_rate=costs.slippage_rate
+                    )
+                    stop_price = entry_price - pos * stop_mult * atr_prev
+                    target_price = entry_price + pos * tp_mult * atr_prev
+                    entry_index = j
+                    entry_capital = equity
+                    funding_accrued = 0.0
+                    atr_at_entry = float(atr_prev)
+                    best_extreme = float(entry_price)
+                else:
+                    pos = FLAT
             else:
                 pos = FLAT
 
@@ -194,9 +246,31 @@ def run_backtest(
         if pos != FLAT:
             exit_price: float | None = None
             reason = ""
+            # Effective stop for THIS bar. best_extreme contains only bars < j
+            # (folded at step 6) and the ATR used is bar j-1's, so neither the
+            # trail nor the breakeven move can react to the bar under test.
+            eff_stop = stop_price
+            stop_reason = "stop"
+            atr_prev_bar = atr_values[j - 1]
+            if risk.trail_atr > 0 and np.isfinite(atr_prev_bar) and atr_prev_bar > 0:
+                candidate = best_extreme - pos * risk.trail_atr * atr_prev_bar
+                if (pos == LONG and candidate > eff_stop) or (
+                    pos == SHORT and candidate < eff_stop
+                ):
+                    eff_stop = float(candidate)
+                    stop_reason = "trail"
+            if risk.breakeven_atr > 0 and atr_at_entry > 0:
+                excursion = pos * (best_extreme - entry_price)
+                be_active = excursion >= risk.breakeven_atr * atr_at_entry
+                be_better = (pos == LONG and entry_price > eff_stop) or (
+                    pos == SHORT and entry_price < eff_stop
+                )
+                if be_active and be_better:
+                    eff_stop = float(entry_price)
+                    stop_reason = "trail"
             if pos == LONG:
-                gap_stop = opens[j] <= stop_price
-                hit_stop = lows[j] <= stop_price
+                gap_stop = opens[j] <= eff_stop
+                hit_stop = lows[j] <= eff_stop
                 gap_target = opens[j] >= target_price
                 hit_target = highs[j] >= target_price
                 if risk.intrabar_priority == "target_first" and (hit_target or gap_target):
@@ -205,14 +279,14 @@ def run_backtest(
                     elif hit_target:
                         exit_price, reason = target_price, "target"
                 if exit_price is None and (gap_stop or hit_stop):
-                    exit_price = opens[j] if gap_stop else stop_price
-                    reason = "stop"
+                    exit_price = opens[j] if gap_stop else eff_stop
+                    reason = stop_reason
                 if exit_price is None and (gap_target or hit_target):
                     exit_price = opens[j] if gap_target else target_price
                     reason = "target"
             else:
-                gap_stop = opens[j] >= stop_price
-                hit_stop = highs[j] >= stop_price
+                gap_stop = opens[j] >= eff_stop
+                hit_stop = highs[j] >= eff_stop
                 gap_target = opens[j] <= target_price
                 hit_target = lows[j] <= target_price
                 if risk.intrabar_priority == "target_first" and (hit_target or gap_target):
@@ -221,8 +295,8 @@ def run_backtest(
                     elif hit_target:
                         exit_price, reason = target_price, "target"
                 if exit_price is None and (gap_stop or hit_stop):
-                    exit_price = opens[j] if gap_stop else stop_price
-                    reason = "stop"
+                    exit_price = opens[j] if gap_stop else eff_stop
+                    reason = stop_reason
                 if exit_price is None and (gap_target or hit_target):
                     exit_price = opens[j] if gap_target else target_price
                     reason = "target"
@@ -250,6 +324,16 @@ def run_backtest(
             exposure_bars += 1
         else:
             equity_curve[j] = equity
+
+        # (6) Fold this bar's extreme into the favourable-extreme tracker.
+        # Doing it here, after every intrabar decision for bar j, is what
+        # keeps the trailing stop causal: bar j's high can only affect the
+        # stop level used from bar j+1 onwards.
+        if pos != FLAT:
+            if pos == LONG:
+                best_extreme = max(best_extreme, float(highs[j]))
+            else:
+                best_extreme = min(best_extreme, float(lows[j]))
 
     # A position still open at the very end is closed at the last close so it is
     # counted rather than silently dropped.
