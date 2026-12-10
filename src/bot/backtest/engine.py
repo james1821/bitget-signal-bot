@@ -200,7 +200,13 @@ def run_backtest(
         if pos == FLAT and wanted != FLAT:
             atr_prev = atr_values[j - 1]
             cooldown_ok = last_exit_index is None or (j - last_exit_index) >= risk.cooldown_bars
-            if np.isfinite(atr_prev) and atr_prev > 0 and cooldown_ok:
+            # Degenerate-market guard: a (near-)zero ATR cannot produce an
+            # honest stop distance, so no position is opened. This refuses
+            # flat/zero-range bars whose ATR has decayed below float noise
+            # (observed on early BTC 4H bars), where dividing by a ~1e-4
+            # risk_per_unit would manufacture absurd R-multiples.
+            sane_atr = np.isfinite(atr_prev) and atr_prev > opens[j] * 1e-4
+            if sane_atr and cooldown_ok:
                 # Per-bar overrides are indexed at the signal bar (j-1), so the
                 # levels for this fill depend only on data known before it.
                 stop_mult = risk.stop_atr

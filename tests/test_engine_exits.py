@@ -346,6 +346,28 @@ def test_nan_override_falls_back_to_risk_params() -> None:
     assert result.trades.iloc[0]["stop_price"] == pytest.approx(98.0)
 
 
+def test_degenerate_atr_refuses_entry() -> None:
+    """A flat market whose ATR decays to float noise (~1e-4 on price 100)
+    must not open a position: dividing any move by a ~1e-4 risk_per_unit
+    manufactures absurd R-multiples (observed live on early BTC 4H bars,
+    where expectancy printed at -594R). The guard refuses entries whose
+    ATR is below 1e-4 of the fill price (0.01% -- still far below any real
+    bar; the observed degenerate decay runs from ~5e-8 up to ~2e-6 of price,
+    all refused, while genuine bars sit orders of magnitude above)."""
+    prices = [100.0] * 30
+    frame = atr_bars(prices, range_width=1e-7)
+    risk = RiskParams(atr_n=1, stop_atr=2.0, take_profit_atr=4.0, max_holding_bars=100)
+    result = _run(frame, _hold(30, LONG), risk=risk)
+    assert result.trades.empty
+    # Control: a sane ATR on the same prices trades normally.
+    sane = _run(
+        atr_bars(prices, range_width=1.0),
+        _hold(30, LONG),
+        risk=risk,
+    )
+    assert not sane.trades.empty
+
+
 def test_candidate_key_distinguishes_exit_rules() -> None:
     from bot.strategies.base import Candidate
     from bot.strategies.ema_cross import EmaCross
