@@ -261,7 +261,8 @@ function populateTester(s){
     strat.innerHTML =
       '<optgroup label="Single strategy">' +
       optionsFor(["ema_cross","rsi_reversion","donchian_breakout","bollinger","momentum_vol",
-                  "supertrend","adx_trend","keltner","zscore_reversion","macd_momentum"],
+                  "supertrend","adx_trend","keltner","zscore_reversion","macd_momentum",
+                  "regime_trend"],
                  "ema_cross") +
       '</optgroup>' +
       '<optgroup label="Combined strategies">' +

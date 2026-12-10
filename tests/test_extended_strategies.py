@@ -159,7 +159,7 @@ def test_all_new_strategies_are_registered() -> None:
 
 
 def test_total_strategy_count() -> None:
-    assert len(STRATEGIES) == 10
+    assert len(STRATEGIES) == 11
 
 
 @pytest.mark.parametrize("name", NEW)

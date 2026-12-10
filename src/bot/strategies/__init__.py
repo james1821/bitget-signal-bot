@@ -17,6 +17,7 @@ from bot.strategies.extended import (
     AdxTrend,
     KeltnerChannel,
     MacdMomentum,
+    RegimeTrend,
     Supertrend,
     ZScoreReversion,
 )
@@ -34,6 +35,7 @@ STRATEGIES: dict[str, type[Strategy]] = {
     KeltnerChannel.name: KeltnerChannel,
     ZScoreReversion.name: ZScoreReversion,
     MacdMomentum.name: MacdMomentum,
+    RegimeTrend.name: RegimeTrend,
 }
 
 # Combinations are named instances rather than classes, since each is a specific

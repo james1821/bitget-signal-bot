@@ -27,6 +27,8 @@ from collections.abc import Sequence
 import pandas as pd
 
 from bot.features.advanced import adx, keltner, macd, supertrend, zscore
+from bot.features.indicators import ema
+from bot.features.regimes import BEAR, BULL, label_regimes
 from bot.strategies.base import FLAT, LONG, SHORT, ParamSpec, RiskParams, Signals, Strategy
 
 
@@ -161,4 +163,41 @@ class MacdMomentum(Strategy):
         position[line > signal_line] = LONG
         position[line < signal_line] = SHORT
         position[line.isna() | signal_line.isna()] = FLAT
+        return Signals(position.astype("int8"))
+
+
+class RegimeTrend(Strategy):
+    name = "regime_trend"
+
+    @classmethod
+    def param_specs(cls) -> Sequence[ParamSpec]:
+        return (
+            ParamSpec("fast", (8, 12, 20)),
+            ParamSpec("slow", (21, 34, 55)),
+            ParamSpec("trend_n", (100, 200)),
+            ParamSpec("slope_n", (20,)),
+        )
+
+    def generate_signals(self, df: pd.DataFrame, *, risk: RiskParams | None = None) -> Signals:
+        self.validate_frame(df)
+        fast_n = int(self.params["fast"])
+        slow_n = int(self.params["slow"])
+        if fast_n >= slow_n:
+            return Signals(pd.Series(FLAT, index=df.index, dtype="int8"))
+
+        fast = ema(df["close"], fast_n)
+        slow = ema(df["close"], slow_n)
+        regimes = label_regimes(
+            df,
+            trend_n=int(self.params["trend_n"]),
+            slope_n=int(self.params["slope_n"]),
+        )
+
+        position = pd.Series(FLAT, index=df.index, dtype="int8")
+        # Direction from the EMA cross, but only in a detected trend regime.
+        # Sideways (including the warm-up, where the label defaults to it)
+        # stays flat -- that is the filter this strategy exists to add.
+        position[(fast > slow) & (regimes == BULL)] = LONG
+        position[(fast < slow) & (regimes == BEAR)] = SHORT
+        position[fast.isna() | slow.isna()] = FLAT
         return Signals(position.astype("int8"))
