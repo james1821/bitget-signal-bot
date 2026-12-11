@@ -119,6 +119,15 @@ class BacktestReport:
     final_equity: float = 0.0
     max_drawdown_amount: float = 0.0
 
+    # Buy-and-hold benchmark over the SAME selected period: what doing
+    # nothing (buy at the first selected open, hold to the last close) would
+    # have made of the same fund. The honest yardstick for any strategy.
+    bh_final_equity: float = 0.0
+    bh_profit: float = 0.0
+    bh_return_pct: float = 0.0
+    bh_start_price: float = 0.0
+    bh_end_price: float = 0.0
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "symbol": self.symbol,
@@ -140,6 +149,11 @@ class BacktestReport:
             "profit": round(self.profit, 2),
             "final_equity": round(self.final_equity, 2),
             "max_drawdown_amount": round(self.max_drawdown_amount, 2),
+            "bh_final_equity": round(self.bh_final_equity, 2),
+            "bh_profit": round(self.bh_profit, 2),
+            "bh_return_pct": round(self.bh_return_pct, 2),
+            "bh_start_price": round(self.bh_start_price, 6),
+            "bh_end_price": round(self.bh_end_price, 6),
             "equity": self.equity,
             "risk_pct": self.risk_pct,
             "avg_stop_distance_pct": round(self.avg_stop_distance_pct, 4),
@@ -401,6 +415,22 @@ def run_report(
     else:
         avg_hold = med_hold = max_hold = min_hold = 0.0
 
+    # --- buy-and-hold benchmark over the same selected period
+    # Buy at the first selected bar's open, hold to the last close. Full
+    # notional (that IS the benchmark: "just hold the asset"), no costs --
+    # a single buy/hold has negligible friction vs hundreds of strategy
+    # trades, and charging it the strategy's per-trade costs would flatter
+    # the strategy. Same fund (equity) as the strategy result.
+    bh_start = float(trimmed["open"].iloc[0]) if len(trimmed) else 0.0
+    bh_end = float(trimmed["close"].iloc[-1]) if len(trimmed) else 0.0
+    if bh_start > 0:
+        bh_final = equity * (bh_end / bh_start)
+        bh_ret = (bh_end / bh_start - 1.0) * 100.0
+    else:
+        bh_final = equity
+        bh_ret = 0.0
+    bh_profit = bh_final - equity
+
     return BacktestReport(
         symbol=symbol,
         market=market,
@@ -446,4 +476,9 @@ def run_report(
         max_holding_bars=max_hold,
         min_holding_bars=min_hold,
         bars_per_year=bars_per_year,
+        bh_final_equity=float(bh_final),
+        bh_profit=float(bh_profit),
+        bh_return_pct=float(bh_ret),
+        bh_start_price=float(bh_start),
+        bh_end_price=float(bh_end),
     )

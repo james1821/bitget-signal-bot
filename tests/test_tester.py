@@ -76,6 +76,57 @@ def test_report_contains_every_requested_figure() -> None:
     assert len(d["leverage_table"]) >= 3
 
 
+def test_buy_and_hold_benchmark_is_always_present_and_consistent() -> None:
+    """Every backtest must carry the buy-and-hold comparison beside the final
+    fund, over the SAME selected period and the SAME starting fund."""
+    report = run_report(
+        _frame(),
+        market="SPOT",
+        symbol="BTCUSDT",
+        timeframe="1D",
+        strategy="ema_cross",
+        params={"fast": 8, "slow": 21},
+        equity=2500.0,
+    )
+    d = report.as_dict()
+    for key in ("bh_final_equity", "bh_profit", "bh_return_pct", "bh_start_price", "bh_end_price"):
+        assert key in d, f"missing {key}"
+    # Full-notional benchmark: final = equity * end/start, profit = final - equity.
+    assert report.bh_final_equity == pytest.approx(
+        2500.0 * report.bh_end_price / report.bh_start_price, rel=1e-9
+    )
+    assert report.bh_profit == pytest.approx(report.bh_final_equity - 2500.0, rel=1e-9)
+    assert report.bh_return_pct == pytest.approx(
+        (report.bh_end_price / report.bh_start_price - 1.0) * 100.0, rel=1e-6
+    )
+
+
+def test_buy_and_hold_respects_duration_selection() -> None:
+    """With a year filter, the benchmark covers only that year -- the same
+    slice the strategy traded -- not the whole series."""
+    frame = _frame(1200)
+    full = run_report(
+        frame,
+        market="SPOT",
+        symbol="BTCUSDT",
+        timeframe="1D",
+        strategy="ema_cross",
+        params={"fast": 8, "slow": 21},
+    )
+    first_year = int(full.period_start[:4])
+    one_year = run_report(
+        frame,
+        market="SPOT",
+        symbol="BTCUSDT",
+        timeframe="1D",
+        strategy="ema_cross",
+        params={"fast": 8, "slow": 21},
+        year=first_year,
+    )
+    assert one_year.bh_profit == pytest.approx(one_year.bh_final_equity - one_year.equity, rel=1e-9)
+    assert one_year.bh_return_pct != pytest.approx(full.bh_return_pct)
+
+
 def test_win_rate_is_quoted_with_a_confidence_interval() -> None:
     """A bare win rate would be misleading, so the interval is mandatory."""
     report = run_report(

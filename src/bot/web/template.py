@@ -728,6 +728,17 @@ function renderResult(r){
              "$" + r.final_equity.toLocaleString(undefined,
                {maximumFractionDigits:2,minimumFractionDigits:2}),
              `started with $${fmtNum(r.equity,0)}`)}
+      ${kpi("Buy & hold final fund",
+             "$" + (r.bh_final_equity||0).toLocaleString(undefined,
+               {maximumFractionDigits:2,minimumFractionDigits:2}),
+             `${r.bh_profit>=0?"+":"-"}$${Math.abs(r.bh_profit||0).toLocaleString(undefined,{maximumFractionDigits:2,minimumFractionDigits:2})} (${r.bh_return_pct>0?"+":""}${(r.bh_return_pct||0).toFixed(1)}%)`,
+             (r.bh_profit||0)>0?"pos":"neg")}
+      ${kpi("vs buy & hold",
+             ((r.final_equity-(r.bh_final_equity||r.equity))>=0?"+":"-") +
+               "$" + Math.abs(r.final_equity-(r.bh_final_equity||r.equity)).toLocaleString(undefined,
+               {maximumFractionDigits:2,minimumFractionDigits:2}),
+             `buy $${fmtNum(r.bh_start_price,2)} → $${fmtNum(r.bh_end_price,2)} over ${r.period_start} to ${r.period_end}`,
+             r.final_equity>=(r.bh_final_equity||r.equity)?"pos":"neg")}
     </div>
     ${spark}
     ${r.compounding_warning
