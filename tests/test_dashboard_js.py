@@ -48,6 +48,34 @@ def test_search_button_is_wired(js: str) -> None:
     assert 'refreshCat.addEventListener("click", refreshCatalog)' in js
 
 
+def test_datepicker_is_wired_inside_render(js: str) -> None:
+    """Calendar picker buttons re-attach on every render, like all controls.
+
+    wireDatePickers is called from populateTester (which render() calls on
+    every rebuild), so assert it in that call chain rather than directly in
+    render()'s body.
+    """
+    assert "function wireDatePickers()" in js
+    assert "function openDatePicker(inputId, anchor)" in js
+    assert "function renderDatePicker()" in js
+    assert "wireDatePickers();" in js
+    populate_body = js[js.index("function populateTester(s){") :]
+    populate_body = populate_body[: populate_body.index("\n}\n")]
+    assert "populateYearOptions();" in populate_body
+    assert "wireDatePickers();" in populate_body
+
+
+def test_datepicker_writes_the_native_inputs(js: str) -> None:
+    """runBacktest reads t-from/t-to; the picker must write valid YYYY-MM-DD
+    there, keep From <= To, and close on Escape / outside click."""
+    assert "t-pick-from" in js
+    assert "t-pick-to" in js
+    assert 'inp.value = ymd(new Date(viewYear, viewMonth, Number(b.dataset.day)))' in js
+    assert 'from.value > to.value' in js
+    assert 'ev.key === "Escape"' in js
+    assert "closeDatePicker();" in js
+
+
 def test_enter_key_triggers_search(js: str) -> None:
     assert 'e.key === "Enter"' in js
 

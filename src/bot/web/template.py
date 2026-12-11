@@ -94,6 +94,27 @@ padding:6px 8px;border-radius:5px;font:13px ui-monospace,monospace;width:100%}
 font-weight:650;font-size:13px;cursor:pointer}
 .btn:hover{filter:brightness(1.1)}
 .btn:disabled{opacity:.5;cursor:wait}
+.datepicker{position:absolute;z-index:60;width:260px;background:var(--panel);
+border:1px solid var(--line);border-radius:8px;padding:10px 12px;
+box-shadow:0 10px 28px rgba(0,0,0,.45)}
+.dp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.dp-title{font-weight:650;font-size:13px}
+.dp-nav{background:var(--panel2);color:var(--txt);border:1px solid var(--line);
+border-radius:5px;width:28px;height:28px;cursor:pointer;font-size:16px;line-height:1}
+.dp-nav:hover{border-color:var(--accent);color:var(--accent)}
+.dp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.dp-dow{color:var(--dim);font-size:10.5px;text-align:center;margin-bottom:2px}
+.dp-day{background:transparent;color:var(--txt);border:1px solid transparent;
+border-radius:5px;padding:5px 0;font:12px ui-monospace,monospace;cursor:pointer}
+.dp-day:hover:not([disabled]){border-color:var(--accent);color:var(--accent)}
+.dp-day.sel{background:var(--accent);color:#04121f;font-weight:700}
+.dp-day.today{border-color:var(--warn)}
+.dp-day:disabled{opacity:.3;cursor:default}
+.dp-empty{display:block}
+.dp-foot{display:flex;justify-content:space-between;margin-top:8px}
+.dp-clear,.dp-today{background:var(--panel2);color:var(--txt);border:1px solid var(--line);
+border-radius:5px;padding:4px 10px;font-size:12px;cursor:pointer}
+.dp-clear:hover,.dp-today:hover{border-color:var(--accent);color:var(--accent)}
 .status{font-size:12.5px;color:var(--dim);font-family:ui-monospace,monospace}
 .status.err{color:var(--bad)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0}
@@ -250,6 +271,135 @@ function populateYearOptions(){
   sel.dataset.filled = "1";
 }
 
+// Calendar date picker for the tester duration range. The native date inputs
+// are invisible and easy to miss, so each gets a visible button that opens a
+// small calendar popup in the page's own style: month navigation, weekday
+// header, day grid, and a Clear button. Selecting a day writes YYYY-MM-DD
+// into the hidden native input (which runBacktest reads) and closes.
+// Wired on every render (see wireEvents), like every other control here.
+function pad2(n){ return String(n).padStart(2, "0"); }
+function ymd(d){ return d.getFullYear() + "-" + pad2(d.getMonth()+1) + "-" + pad2(d.getDate()); }
+function parseYmd(s){
+  const m = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(s || "");
+  return m ? new Date(Number(m[1]), Number(m[2])-1, Number(m[3])) : null;
+}
+
+let dpState = null;      // {inputId, viewYear, viewMonth}
+let dpEl = null;         // popup DOM node
+
+function closeDatePicker(){
+  if (dpEl){ dpEl.remove(); dpEl = null; }
+  dpState = null;
+}
+
+function renderDatePicker(){
+  if (!dpEl || !dpState) return;
+  const {inputId, viewYear, viewMonth} = dpState;
+  const input = document.getElementById(inputId);
+  const selected = input ? parseYmd(input.value) : null;
+  const first = new Date(viewYear, viewMonth, 1);
+  const startDay = (first.getDay() + 6) % 7;  // Monday-first grid
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const monthName = first.toLocaleString(undefined, {month: "long"});
+  const today = new Date(); today.setHours(0,0,0,0);
+
+  let cells = "";
+  for (let i = 0; i < startDay; i++) cells += '<span class="dp-empty"></span>';
+  for (let d = 1; d <= daysInMonth; d++){
+    const date = new Date(viewYear, viewMonth, d);
+    const isSel = selected && date.getTime() === selected.getTime();
+    const isToday = date.getTime() === today.getTime();
+    const dis = date < new Date(2013, 0, 1) || date > new Date(2100, 11, 31);
+    cells += `<button type="button" class="dp-day${isSel ? " sel" : ""}${isToday ? " today" : ""}" data-day="${d}"${dis ? " disabled" : ""}>${d}</button>`;
+  }
+
+  dpEl.innerHTML = `
+    <div class="dp-head">
+      <button type="button" class="dp-nav" data-nav="-1" aria-label="Previous month">&lt;</button>
+      <span class="dp-title">${monthName} ${viewYear}</span>
+      <button type="button" class="dp-nav" data-nav="1" aria-label="Next month">&gt;</button>
+    </div>
+    <div class="dp-grid dp-dow"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+    <div class="dp-grid">${cells}</div>
+    <div class="dp-foot">
+      <button type="button" class="dp-clear">Clear</button>
+      <button type="button" class="dp-today">Today</button>
+    </div>`;
+
+  dpEl.querySelectorAll(".dp-nav").forEach(b => b.addEventListener("click", () => {
+    const m = new Date(viewYear, viewMonth + Number(b.dataset.nav), 1);
+    dpState.viewYear = m.getFullYear(); dpState.viewMonth = m.getMonth();
+    renderDatePicker();
+  }));
+  dpEl.querySelectorAll(".dp-day:not([disabled])").forEach(b => b.addEventListener("click", () => {
+    const inp = document.getElementById(dpState.inputId);
+    if (inp){
+      inp.value = ymd(new Date(viewYear, viewMonth, Number(b.dataset.day)));
+      inp.dispatchEvent(new Event("change", {bubbles: true}));
+    }
+    closeDatePicker();
+  }));
+  const clearBtn = dpEl.querySelector(".dp-clear");
+  if (clearBtn) clearBtn.addEventListener("click", () => {
+    const inp = document.getElementById(dpState.inputId);
+    if (inp){ inp.value = ""; inp.dispatchEvent(new Event("change", {bubbles: true})); }
+    closeDatePicker();
+  });
+  const todayBtn = dpEl.querySelector(".dp-today");
+  if (todayBtn) todayBtn.addEventListener("click", () => {
+    const t = new Date();
+    dpState.viewYear = t.getFullYear(); dpState.viewMonth = t.getMonth();
+    renderDatePicker();
+  });
+}
+
+function openDatePicker(inputId, anchor){
+  if (dpState && dpState.inputId === inputId){ closeDatePicker(); return; }
+  closeDatePicker();
+  const input = document.getElementById(inputId);
+  const base = (input && parseYmd(input.value)) || new Date();
+  dpState = {inputId, viewYear: base.getFullYear(), viewMonth: base.getMonth()};
+
+  dpEl = document.createElement("div");
+  dpEl.className = "datepicker";
+  document.body.appendChild(dpEl);
+  const r = anchor.getBoundingClientRect();
+  dpEl.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 268)) + "px";
+  dpEl.style.top = (r.bottom + window.scrollY + 6) + "px";
+  renderDatePicker();
+}
+
+function wireDatePickers(){
+  [["t-from", "t-pick-from"], ["t-to", "t-pick-to"]].forEach(([inputId, btnId]) => {
+    const btn = document.getElementById(btnId);
+    const input = document.getElementById(inputId);
+    if (!btn || !input) return;
+    btn.addEventListener("click", ev => {
+      ev.preventDefault();
+      openDatePicker(inputId, btn);
+    });
+    // Keep the two native inputs consistent: From cannot be after To.
+    input.addEventListener("change", () => {
+      const from = document.getElementById("t-from");
+      const to = document.getElementById("t-to");
+      if (from && to && from.value && to.value && from.value > to.value){
+        to.value = from.value;
+      }
+    });
+  });
+  // Close on outside click / Escape. Attached per render; the popup node is
+  // removed from the DOM when closed, so stale listeners cannot pile up on it.
+  document.addEventListener("click", ev => {
+    if (!dpEl) return;
+    if (dpEl.contains(ev.target)) return;
+    if (ev.target && ev.target.id && ev.target.id.startsWith("t-pick-")) return;
+    closeDatePicker();
+  });
+  document.addEventListener("keydown", ev => {
+    if (ev.key === "Escape") closeDatePicker();
+  });
+}
+
 function populateTester(s){
   const mk = [...new Set(s.data.map(d => d.market))];
   const syms = [...new Set(s.data.map(d => d.symbol))];
@@ -266,6 +416,7 @@ function populateTester(s){
     el.innerHTML = optionsFor(values, values.includes(current) ? current : sel);
   }
   populateYearOptions();
+  wireDatePickers();
   const strat = document.getElementById("t-strategy");
   if (strat && !strat.dataset.filled){
     // Single strategies, then named combinations, in one list.
@@ -460,9 +611,15 @@ function render(s){
         <div class="field"><label>Year</label>
           <select id="t-year"><option value="all">All years</option></select></div>
         <div class="field"><label>From date</label>
-          <input id="t-from" type="date"></div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <input id="t-from" type="date" style="flex:1;min-width:0">
+            <button type="button" class="btn" id="t-pick-from" title="Pick from date">📅</button>
+          </div></div>
         <div class="field"><label>To date</label>
-          <input id="t-to" type="date"></div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <input id="t-to" type="date" style="flex:1;min-width:0">
+            <button type="button" class="btn" id="t-pick-to" title="Pick to date">📅</button>
+          </div></div>
         <div class="field"><label>Max trades</label>
           <select id="t-max-trades">
             <option value="all">All trades</option>
