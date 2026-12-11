@@ -19,6 +19,8 @@ defaults from "GET only" to "GET, plus one POST that computes":
 from __future__ import annotations
 
 import logging
+import re
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -94,6 +96,46 @@ def parse_request(payload: dict[str, Any]) -> dict[str, Any]:
             raise RequestError(f"parameter {key} must be numeric") from None
         params[key] = int(value) if value.is_integer() else value
 
+    # Duration selection (optional): year, explicit from/to dates, first-N
+    # trades. All validated here so run_report only ever sees sane values.
+    year = None
+    if payload.get("year") not in (None, "", "all"):
+        try:
+            year = int(payload["year"])
+        except (TypeError, ValueError):
+            raise RequestError("year must be a number") from None
+        if not 2013 <= year <= 2100:
+            raise RequestError("year must be between 2013 and 2100")
+
+    def _date(key: str) -> str | None:
+        raw = payload.get(key)
+        if raw in (None, ""):
+            return None
+        text = str(raw)
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            raise RequestError(f"{key} must be YYYY-MM-DD")
+        try:
+            parsed = date.fromisoformat(text)
+        except ValueError:
+            raise RequestError(f"{key} must be a valid YYYY-MM-DD date") from None
+        if not 2013 <= parsed.year <= 2100:
+            raise RequestError(f"{key} year must be between 2013 and 2100")
+        return text
+
+    date_from = _date("date_from")
+    date_to = _date("date_to")
+    if date_from and date_to and date_from > date_to:
+        raise RequestError("date_from must be on or before date_to")
+
+    max_trades = None
+    if payload.get("max_trades") not in (None, "", "all"):
+        try:
+            max_trades = int(payload["max_trades"])
+        except (TypeError, ValueError):
+            raise RequestError("max_trades must be a number") from None
+        if not 1 <= max_trades <= 100_000:
+            raise RequestError("max_trades must be between 1 and 100000")
+
     return {
         "strategy": strategy,
         "market": market,
@@ -108,6 +150,10 @@ def parse_request(payload: dict[str, Any]) -> dict[str, Any]:
         "atr_n": int(_num(payload, "atr_n", 14, lo=2, hi=200)),
         "fee_bps": _num(payload, "fee_bps", 6.0, lo=0.0, hi=200.0),
         "slippage_bps": _num(payload, "slippage_bps", 5.0, lo=0.0, hi=200.0),
+        "year": year,
+        "date_from": date_from,
+        "date_to": date_to,
+        "max_trades": max_trades,
     }
 
 
@@ -146,6 +192,10 @@ def handle(payload: dict[str, Any], *, data_root: Path) -> dict[str, Any]:
             costs=costs,
             equity=req["equity"],
             risk_pct=req["risk_pct"],
+            year=req["year"],
+            date_from=req["date_from"],
+            date_to=req["date_to"],
+            max_trades=req["max_trades"],
         )
     except ValueError as exc:
         message = str(exc)

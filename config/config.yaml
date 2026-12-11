@@ -6,7 +6,7 @@ data:
   # Bitget labels: 1m 3m 5m 15m 30m 1H 4H 6H 12H 1D
   # Casing matters to the API ("4h" is rejected with 400); values here are
   # normalised anyway, but canonical casing keeps the file self-documenting.
-  timeframes: ["1D", "4H"]
+  timeframes: ["1D", "4H", "1H"]
   markets: ["SPOT", "USDT-FUTURES"]
   asset_classes: ["crypto", "tokenised_stock"]
   quotes: ["USDT"]

@@ -271,6 +271,116 @@ def test_tester_does_not_write_files() -> None:
         assert sink not in source, f"tester must not write: found {sink}"
 
 
+# ------------------------------------------------- duration selection
+
+
+def test_year_filter_selects_that_calendar_year() -> None:
+    frame = _frame(1200)
+    full = run_report(
+        frame,
+        market="SPOT",
+        symbol="BTCUSDT",
+        timeframe="1D",
+        strategy="ema_cross",
+        params={"fast": 8, "slow": 21},
+    )
+    first_year = int(full.period_start[:4])
+    one_year = run_report(
+        frame,
+        market="SPOT",
+        symbol="BTCUSDT",
+        timeframe="1D",
+        strategy="ema_cross",
+        params={"fast": 8, "slow": 21},
+        year=first_year,
+    )
+    assert one_year.period_start.startswith(str(first_year))
+    assert one_year.period_end.startswith(str(first_year))
+    assert one_year.trades <= full.trades
+
+
+def test_date_range_filter() -> None:
+    frame = _frame(1200)
+    full = run_report(
+        frame,
+        market="SPOT",
+        symbol="BTCUSDT",
+        timeframe="1D",
+        strategy="ema_cross",
+        params={"fast": 8, "slow": 21},
+    )
+    report = run_report(
+        frame,
+        market="SPOT",
+        symbol="BTCUSDT",
+        timeframe="1D",
+        strategy="ema_cross",
+        params={"fast": 8, "slow": 21},
+        date_from=full.period_start,
+        date_to=full.period_end,
+    )
+    assert report.period_start >= full.period_start
+    assert report.period_end <= full.period_end
+    assert report.trades <= full.trades
+
+
+def test_max_trades_caps_to_first_n() -> None:
+    frame = _frame(1200)
+    full = run_report(
+        frame,
+        market="SPOT",
+        symbol="BTCUSDT",
+        timeframe="1D",
+        strategy="ema_cross",
+        params={"fast": 8, "slow": 21},
+    )
+    capped = run_report(
+        frame,
+        market="SPOT",
+        symbol="BTCUSDT",
+        timeframe="1D",
+        strategy="ema_cross",
+        params={"fast": 8, "slow": 21},
+        max_trades=5,
+    )
+    assert capped.trades == min(5, full.trades)
+
+
+@pytest.mark.parametrize(
+    ("payload", "match"),
+    [
+        ({"year": 1999}, "year must be between"),
+        ({"year": "abc"}, "year must be a number"),
+        ({"date_from": "2024/01/01"}, "YYYY-MM-DD"),
+        ({"date_from": "2024-13-01"}, "valid YYYY-MM-DD"),
+        ({"date_from": "2025-01-01", "date_to": "2024-01-01"}, "on or before"),
+        ({"max_trades": 0}, "between 1 and 100000"),
+        ({"max_trades": "abc"}, "max_trades must be a number"),
+    ],
+)
+def test_duration_parsing_rejects_bad_input(payload: dict, match: str) -> None:
+    with pytest.raises(tester.RequestError, match=match):
+        tester.parse_request({"strategy": "ema_cross", **payload})
+
+
+def test_duration_parsing_accepts_all() -> None:
+    req = tester.parse_request({"strategy": "ema_cross", "year": "all", "max_trades": "all"})
+    assert req["year"] is None
+    assert req["max_trades"] is None
+    req2 = tester.parse_request(
+        {
+            "strategy": "ema_cross",
+            "year": 2024,
+            "date_from": "2024-01-01",
+            "date_to": "2024-12-31",
+            "max_trades": 100,
+        }
+    )
+    assert req2["year"] == 2024
+    assert req2["date_from"] == "2024-01-01"
+    assert req2["max_trades"] == 100
+
+
 # --------------------------------------------------- safety: HTTP boundary
 
 

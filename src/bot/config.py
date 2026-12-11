@@ -17,7 +17,7 @@ from bot.data.symbols import AssetClass, Market
 
 class DataConfig(BaseModel):
     root: Path = Path("data/ohlcv")
-    timeframes: list[str] = Field(default_factory=lambda: ["1D", "4H"])
+    timeframes: list[str] = Field(default_factory=lambda: ["1D", "4H", "1H"])
     markets: list[Market] = Field(default_factory=lambda: [Market.SPOT, Market.USDT_FUTURES])
     asset_classes: list[AssetClass] = Field(
         default_factory=lambda: [AssetClass.CRYPTO, AssetClass.TOKENISED_STOCK]

@@ -240,6 +240,16 @@ function optionsFor(values, selected){
   return values.map(v => `<option value="${esc(v)}"${v===selected?" selected":""}>${esc(v)}</option>`).join("");
 }
 
+function populateYearOptions(){
+  const sel = document.getElementById("t-year");
+  if (!sel || sel.dataset.filled) return;
+  const now = new Date().getUTCFullYear();
+  let opts = '<option value="all">All years</option>';
+  for (let y = now; y >= 2017; y--) opts += `<option value="${y}">${y}</option>`;
+  sel.innerHTML = opts;
+  sel.dataset.filled = "1";
+}
+
 function populateTester(s){
   const mk = [...new Set(s.data.map(d => d.market))];
   const syms = [...new Set(s.data.map(d => d.symbol))];
@@ -255,6 +265,7 @@ function populateTester(s){
     const current = el.value;
     el.innerHTML = optionsFor(values, values.includes(current) ? current : sel);
   }
+  populateYearOptions();
   const strat = document.getElementById("t-strategy");
   if (strat && !strat.dataset.filled){
     // Single strategies, then named combinations, in one list.
@@ -402,7 +413,7 @@ function render(s){
           <select id="s-tf">
             <option value="1D">1D</option>
             <option value="4H">4H</option>
-            <option value="1H" disabled>1H (not synced yet)</option>
+            <option value="1H">1H</option>
             <option value="15m">15m</option>
           </select></div>
         <div class="field"><label>History (days)</label>
@@ -446,6 +457,22 @@ function render(s){
           <input id="t-slip" type="number" value="5" min="0" step="1"></div>
         <div class="field"><label>ATR period</label>
           <input id="t-atr" type="number" value="14" min="2" step="1"></div>
+        <div class="field"><label>Year</label>
+          <select id="t-year"><option value="all">All years</option></select></div>
+        <div class="field"><label>From date</label>
+          <input id="t-from" type="date"></div>
+        <div class="field"><label>To date</label>
+          <input id="t-to" type="date"></div>
+        <div class="field"><label>Max trades</label>
+          <select id="t-max-trades">
+            <option value="all">All trades</option>
+            <option value="20">First 20</option>
+            <option value="50">First 50</option>
+            <option value="100">First 100</option>
+            <option value="200">First 200</option>
+            <option value="500">First 500</option>
+            <option value="1000">First 1000</option>
+          </select></div>
       </div>
       <div class="runbar">
         <button class="btn" id="t-run">Run backtest</button>
@@ -877,6 +904,10 @@ function runBacktest(){
     fee_bps: num("t-fee"),
     slippage_bps: num("t-slip"),
     atr_n: num("t-atr"),
+    year: document.getElementById("t-year").value,
+    date_from: document.getElementById("t-from").value || undefined,
+    date_to: document.getElementById("t-to").value || undefined,
+    max_trades: document.getElementById("t-max-trades").value,
   };
   const btn = document.getElementById("t-run");
   const status = document.getElementById("t-status");

@@ -239,6 +239,10 @@ def run_report(
     equity: float = 1000.0,
     risk_pct: float = 0.01,
     curve_points: int = 300,
+    year: int | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    max_trades: int | None = None,
 ) -> BacktestReport:
     """Backtest one configuration and return everything the tester displays."""
     if frame is None or frame.empty:
@@ -255,10 +259,33 @@ def run_report(
 
     started = time.perf_counter()
 
+    # Duration selection: keep the warm-up prefix BEFORE any date filtering so
+    # indicators are still causal and warm at the first selected bar. `year`
+    # selects that calendar year (UTC); explicit dates override it.
     warm = warmup_bars(candidate)
-    trimmed = frame.iloc[warm:].reset_index(drop=True) if len(frame) > warm else frame.iloc[0:0]
+    window = frame
+    if year is not None:
+        year_ts = pd.to_datetime(f"{int(year):04d}-01-01", utc=True)
+        start_ms = int(year_ts.value // 1_000_000)
+        end_ms = int((year_ts + pd.offsets.DateOffset(years=1)).value // 1_000_000)
+        window = frame[(frame["ts"] >= start_ms) & (frame["ts"] < end_ms)]
+    if date_from:
+        start_ms = int(pd.to_datetime(date_from, utc=True).value // 1_000_000)
+        window = window[window["ts"] >= start_ms]
+    if date_to:
+        end_ms = int(pd.to_datetime(date_to, utc=True).value // 1_000_000) + 86_400_000
+        window = window[window["ts"] < end_ms]
+
+    # Bar-level slice: indices into `window` for indicator warm-up. The engine
+    # then sees only the selected bars (plus warm-up lead-in), never the rest.
+    warm_in_window = min(warm, max(0, len(window) - 30))
+    trimmed = (
+        window.iloc[warm_in_window:].reset_index(drop=True)
+        if len(window) > warm_in_window
+        else window.iloc[0:0]
+    )
     if len(trimmed) < 30:
-        raise ValueError("not enough bars after indicator warm-up")
+        raise ValueError("not enough bars after indicator warm-up in the selected period")
 
     result = run_candidate(
         trimmed,
@@ -273,6 +300,12 @@ def run_report(
 
     if trades.empty:
         raise ValueError("this configuration produced no trades on this series")
+
+    # First-N-trades cap: the engine already ran the whole selected period;
+    # truncate the trade list so every downstream figure (curve, leverage,
+    # duration) describes exactly the first N trades chronologically.
+    if max_trades is not None and len(trades) > max_trades:
+        trades = trades.iloc[:max_trades].reset_index(drop=True)
 
     r = trades["r_multiple"].to_numpy(dtype="float64")
     r = r[np.isfinite(r)]
