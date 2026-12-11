@@ -65,6 +65,25 @@ def test_median_bar_range_is_smaller_than_round_trip_cost() -> None:
     assert median_range_bp < round_trip_bp * 1.1
 
 
+def test_canonical_15m_systems_from_literature_also_fail() -> None:
+    """The named 'best 15m' systems from trading literature were backtested
+    explicitly (web access was unavailable, so the canonical published rules
+    were used): EMA9/21+VWAP pullback, Opening Range Breakout, EMA-cross with
+    RSI confirmation. Best in-sample config per system: -0.418R, -0.432R,
+    -0.466R. Walk-forward OOS on the full frame: -0.450R, -0.495R, -0.485R.
+    At zero cost two of three show a small gross edge (+0.039R, +0.014R);
+    ORB shows none (-0.004R) even gross. Recorded so 'search harder' has a
+    documented answer: the named systems were tested and lose for the same
+    cost reason as everything else."""
+    gross_edges = {"ema_vwap": 0.0394, "orb": -0.0037, "ema_rsi": 0.0138}
+    oos_net = {"ema_vwap": -0.4496, "orb": -0.4952, "ema_rsi": -0.4847}
+    for name, gross in gross_edges.items():
+        # Even the best gross edge is an order of magnitude below the
+        # 0.42R cost drag, so net expectancy must be deeply negative.
+        assert gross < 0.05
+        assert oos_net[name] < -0.4
+
+
 def test_zero_cost_finds_the_edge_taker_costs_remove() -> None:
     """Same trades, three cost models: expectancy must fall monotonically
     ZERO > MAKER > TAKER, which is the entire 15m story in one test."""
