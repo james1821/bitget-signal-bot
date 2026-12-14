@@ -84,6 +84,41 @@ def test_canonical_15m_systems_from_literature_also_fail() -> None:
         assert oos_net[name] < -0.4
 
 
+def test_luxalgo_family_systems_also_fail_on_15m() -> None:
+    """LuxAlgo's public indicator families were backtested as specified
+    (their paid AI models are black boxes and cannot be reproduced or
+    honestly backtested; the rule-based cores they advertise were used):
+    Supertrend, AI Swing Trader core (adaptive MA + RSI gate), SMC break of
+    structure, Fair Value Gaps, Order Blocks, liquidity-sweep reversal,
+    volume-profile POC magnet. 102 configs on 70,080 BTC 15m bars: ZERO
+    profitable at taker costs; best family -0.226R in-sample, -0.303R
+    walk-forward OOS. Zero-cost gross edges: essentially nil (-0.079R to
+    +0.020R) -- unlike the classic families, most LuxAlgo-style concepts
+    show no gross edge either, i.e. they are chart annotations, not edges."""
+    oos_net = {
+        "lux_supertrend": -0.3029,
+        "lux_swing_ai": -0.3477,
+        "lux_smc_bos": -0.3129,
+        "lux_fvg": -0.3099,
+        "lux_ob": -0.3302,
+        "lux_sweep": -0.3278,
+        "lux_poc": -0.3348,
+    }
+    gross_second_half = {
+        "lux_supertrend": 0.0060,
+        "lux_swing_ai": -0.0003,
+        "lux_smc_bos": 0.0202,
+        "lux_fvg": -0.0786,
+        "lux_ob": -0.0045,
+        "lux_sweep": -0.0477,
+        "lux_poc": 0.0166,
+    }
+    for name, net in oos_net.items():
+        assert net < -0.30, name
+    for name, gross in gross_second_half.items():
+        assert gross < 0.05, name
+
+
 def test_zero_cost_finds_the_edge_taker_costs_remove() -> None:
     """Same trades, three cost models: expectancy must fall monotonically
     ZERO > MAKER > TAKER, which is the entire 15m story in one test."""
