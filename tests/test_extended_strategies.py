@@ -22,6 +22,7 @@ from bot.features.advanced import (
 )
 from bot.strategies import STRATEGIES, get_strategy
 from bot.strategies.base import FLAT, LONG, SHORT
+from bot.strategies.luxalgo import LUX_STRATEGIES
 from conftest import make_frame
 
 NEW = ["supertrend", "adx_trend", "keltner", "zscore_reversion", "macd_momentum"]
@@ -159,7 +160,7 @@ def test_all_new_strategies_are_registered() -> None:
 
 
 def test_total_strategy_count() -> None:
-    assert len(STRATEGIES) == 11
+    assert len(STRATEGIES) == 11 + len(LUX_STRATEGIES)
 
 
 @pytest.mark.parametrize("name", NEW)

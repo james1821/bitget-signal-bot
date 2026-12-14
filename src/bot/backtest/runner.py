@@ -44,9 +44,21 @@ def warmup_bars(candidate: Candidate) -> int:
     """
     params = candidate.strategy.params
     needed = candidate.risk.atr_n
-    for key in ("slow", "channel", "bb_n", "trend_n", "period", "adx_n"):
+    for key in ("slow", "channel", "bb_n", "trend_n", "period", "adx_n", "length"):
         if key in params:
             needed = max(needed, int(params[key]))
+    for key in ("sma_n", "osc_n", "ttl_bars", "lookback", "max_age", "trail_n"):
+        if key in params:
+            needed = max(needed, int(params[key]))
+    if candidate.strategy.name == "lux_fib_0930":
+        needed = max(needed, int(params.get("atr_n", 14)) + 1)
+    if candidate.strategy.name == "lux_mss_sweep":
+        # The leg calculation reaches `length` bars back and needs its window.
+        needed = max(needed, int(params.get("length", 5)) * 2 + 2)
+    if candidate.strategy.name == "lux_liquidity_sweep":
+        needed = max(needed, int(params.get("length", 5)) * 2 + 2)
+    if candidate.strategy.name == "lux_trendlines_breaks":
+        needed = max(needed, int(params.get("length", 14)) * 2 + 2)
     if "n" in params:
         needed = max(needed, int(params["n"]))
     if "mom_n" in params:

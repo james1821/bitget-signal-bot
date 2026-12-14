@@ -21,6 +21,7 @@ from bot.strategies.extended import (
     Supertrend,
     ZScoreReversion,
 )
+from bot.strategies.luxalgo import LUX_STRATEGIES
 from bot.strategies.momentum import MomentumVolFilter
 from bot.strategies.rsi_reversion import RsiReversion
 
@@ -37,6 +38,7 @@ STRATEGIES: dict[str, type[Strategy]] = {
     MacdMomentum.name: MacdMomentum,
     RegimeTrend.name: RegimeTrend,
 }
+STRATEGIES.update({cls.name: cls for cls in LUX_STRATEGIES})
 
 # Combinations are named instances rather than classes, since each is a specific
 # composition. Exposed through the same lookup so the tester and backtester can

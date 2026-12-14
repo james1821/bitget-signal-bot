@@ -16,6 +16,7 @@ import pandas as pd
 from bot.features.regimes import BEAR, BULL, label_regimes
 from bot.strategies import STRATEGIES, get_strategy
 from bot.strategies.base import FLAT, LONG, SHORT
+from bot.strategies.luxalgo import LUX_STRATEGIES
 from conftest import make_frame
 
 
@@ -38,7 +39,7 @@ def _frame(n: int = 900, seed: int = 11) -> pd.DataFrame:
 
 def test_regime_trend_is_registered() -> None:
     assert "regime_trend" in STRATEGIES
-    assert len(STRATEGIES) == 11
+    assert len(STRATEGIES) == 11 + len(LUX_STRATEGIES)
 
 
 def test_regime_trend_is_causal() -> None:
