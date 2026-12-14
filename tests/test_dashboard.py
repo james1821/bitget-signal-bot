@@ -179,6 +179,21 @@ def test_template_shows_the_notify_only_disclaimer() -> None:
     assert "not a guarantee" in page.lower()
 
 
+def test_tester_offers_every_registered_strategy() -> None:
+    """The tester dropdown is generated from the registry, not hard-coded.
+
+    It was a literal list inside the page, which is why the LuxAlgo ports were
+    runnable from the CLI but never appeared in the dashboard.
+    """
+    from bot.strategies import COMBOS, STRATEGIES
+
+    page = template.render({})
+    for name in STRATEGIES:
+        assert f'"{name}"' in page, name
+    for name in COMBOS:
+        assert f'"combo:{name}"' in page, name
+
+
 def test_template_has_no_external_assets() -> None:
     """A CDN dependency would break on an air-gapped machine."""
     page = template.render(

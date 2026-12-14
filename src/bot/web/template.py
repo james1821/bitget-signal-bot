@@ -419,17 +419,18 @@ function populateTester(s){
   wireDatePickers();
   const strat = document.getElementById("t-strategy");
   if (strat && !strat.dataset.filled){
-    // Single strategies, then named combinations, in one list.
+    // Single strategies, then named combinations. Both lists come from the
+    // server registry, so anything `bot backtest` can run is offered here too.
+    // This used to be hard-coded, which is why strategies added later (the
+    // LuxAlgo ports) were runnable from the CLI but missing from this dropdown.
+    const singles = s.strategy_names || [];
+    const combos = s.strategy_combos || [];
     strat.innerHTML =
       '<optgroup label="Single strategy">' +
-      optionsFor(["ema_cross","rsi_reversion","donchian_breakout","bollinger","momentum_vol",
-                  "supertrend","adx_trend","keltner","zscore_reversion","macd_momentum",
-                  "regime_trend"],
-                 "ema_cross") +
+      optionsFor(singles, singles.includes("ema_cross") ? "ema_cross" : singles[0]) +
       '</optgroup>' +
       '<optgroup label="Combined strategies">' +
-      optionsFor(["combo:trend_and_reversion","combo:trend_pair","combo:breakout_momentum",
-                  "combo:reversion_pair","combo:all_five"], "") +
+      optionsFor(combos, "") +
       '</optgroup>';
     strat.dataset.filled = "1";
   }
@@ -1119,5 +1120,13 @@ window.addEventListener("DOMContentLoaded", () => {
 def render(state: dict[str, Any]) -> str:
     # json.dumps + "</" escaping so a symbol containing "</script>" cannot break
     # out of the JSON island.
-    payload = json.dumps(state, default=str).replace("</", "<\\/")
+    from bot.strategies import COMBOS, STRATEGIES
+
+    payload_state = dict(state)
+    # The tester's strategy list is generated from the registry, not written
+    # into the page. Keep the keys separate from `strategies`, which holds the
+    # approved-registry rows the tables render.
+    payload_state.setdefault("strategy_names", list(STRATEGIES))
+    payload_state.setdefault("strategy_combos", [f"combo:{name}" for name in COMBOS])
+    payload = json.dumps(payload_state, default=str).replace("</", "<\\/")
     return PAGE.replace("__STATE__", payload)
