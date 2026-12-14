@@ -17,13 +17,22 @@ from conftest import make_frame
 
 
 def _trendy_frame(n: int = 400, seed: int = 11) -> pd.DataFrame:
+    """A wandering series with tradable structure.
+
+    Opens are the previous close and wicks are drawn at the scale of the
+    bar-to-bar move, so candle bodies, true range and retracements are all
+    realistic enough for structure-based strategies to fire. Earlier versions
+    used flat opens and tiny wicks, which made every "green candle" condition
+    false and starved the sweep/break rules of anything to sweep.
+    """
     rng = np.random.default_rng(seed)
     drift = np.sin(np.linspace(0, 8, n)) * 3.0
     closes = 100 + np.cumsum(rng.normal(0.05, 1.0, n)) + drift
     closes = np.maximum(closes, 1.0)
-    highs = closes + np.abs(rng.normal(0, 0.4, n))
-    lows = closes - np.abs(rng.normal(0, 0.4, n))
-    return make_frame(list(closes), highs=list(highs), lows=list(lows))
+    highs = closes + np.abs(rng.normal(0, 1.5, n))
+    lows = closes - np.abs(rng.normal(0, 1.5, n))
+    opens = np.concatenate(([closes[0]], closes[:-1]))
+    return make_frame(list(closes), opens=list(opens), highs=list(highs), lows=list(lows))
 
 
 def test_the_original_five_strategies_are_registered() -> None:
@@ -64,13 +73,38 @@ def test_strategy_is_causal(name: str) -> None:
         )
 
 
+def _intraday_frame(n: int = 3000, seed: int = 11) -> pd.DataFrame:
+    """15-minute bars: session-clock strategies only exist on intraday data.
+
+    Wicks are drawn at the same scale as the bar-to-bar move, so an intraday
+    candle's range is comparable to its ATR -- as it is on real 15m data.
+    """
+    rng = np.random.default_rng(seed)
+    drift = np.sin(np.linspace(0, 8, n)) * 3.0
+    closes = 100 + np.cumsum(rng.normal(0.05, 1.0, n)) + drift
+    closes = np.maximum(closes, 1.0)
+    highs = closes + np.abs(rng.normal(0, 1.2, n))
+    lows = closes - np.abs(rng.normal(0, 1.2, n))
+    opens = np.concatenate(([closes[0]], closes[:-1]))
+    return make_frame(
+        list(closes),
+        opens=list(opens),
+        highs=list(highs),
+        lows=list(lows),
+        interval_ms=15 * 60_000,
+    )
+
+
 @pytest.mark.parametrize("name", sorted(STRATEGIES))
 def test_strategy_takes_both_long_and_short(name: str) -> None:
     """Every strategy must be able to go both ways, per the spec."""
     cls = get_strategy(name)
+    use_intraday = getattr(cls, "intraday_only", False) or getattr(cls, "prefers_intraday", False)
+    frame_for = _intraday_frame if use_intraday else _trendy_frame
+    n = 3000 if use_intraday else 500
     found_long = found_short = False
     for seed in range(12):
-        signals = cls().generate_signals(_trendy_frame(500, seed=seed)).position
+        signals = cls().generate_signals(frame_for(n, seed=seed)).position
         found_long = found_long or bool((signals == LONG).any())
         found_short = found_short or bool((signals == SHORT).any())
         if found_long and found_short:
