@@ -74,6 +74,18 @@ real but far too small to clear fees, and wider targets only reduce the drag
 
 Details and the full experiment in [docs/decisions.md](docs/decisions.md) D26.
 
+### LuxAlgo's 15m playbooks
+
+Eight LuxAlgo-family systems live in `src/bot/strategies/luxalgo.py`: six
+bar-for-bar ports of public Pine scripts (opening range, 9:30 ET Fibonacci
+breakout, FVG + liquidity sweep + CISD, MSS sweeps, liquidity sweeps,
+trendline breaks) and two proxies for the closed Signals & Overlays and
+Oscillator Matrix playbooks. On the same 70,080 BTC 15m bars, 87 configurations:
+at zero cost 7 of 8 families show a tiny gross edge (+0.002R to +0.083R); at
+22bp every family loses 0.42R–0.72R per trade, and walk-forward OOS is -0.50R
+to -0.57R for the families with usable samples. Full inventory, provenance,
+licences and numbers: [docs/luxalgo.md](docs/luxalgo.md).
+
 ## Connecting an account
 
 Execution needs credentials; the research half never does. To connect:
