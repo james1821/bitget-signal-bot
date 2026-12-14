@@ -418,27 +418,31 @@ function populateTester(s){
   populateYearOptions();
   wireDatePickers();
   const strat = document.getElementById("t-strategy");
-  if (strat && !strat.dataset.filled){
+  if (strat){
     // Single strategies, then named combinations. Both lists come from the
     // server registry, so anything `bot backtest` can run is offered here too.
     // This used to be hard-coded, which is why strategies added later (the
     // LuxAlgo ports) were runnable from the CLI but missing from this dropdown.
+    // The select is a NEW node after every re-render, so it is refilled each
+    // time; a "filled once" flag would leave the fresh node empty.
     const singles = s.strategy_names || [];
     const combos = s.strategy_combos || [];
+    const current = uiState.strategy || "";
+    const singleSel = singles.includes(current)
+      ? current : (singles.includes("ema_cross") ? "ema_cross" : (singles[0] || ""));
     strat.innerHTML =
       '<optgroup label="Single strategy">' +
-      optionsFor(singles, singles.includes("ema_cross") ? "ema_cross" : singles[0]) +
+      optionsFor(singles, singleSel) +
       '</optgroup>' +
       '<optgroup label="Combined strategies">' +
-      optionsFor(combos, "") +
+      optionsFor(combos, combos.includes(current) ? current : "") +
       '</optgroup>';
-    strat.dataset.filled = "1";
   }
 }
 
 // Remembered across re-renders, because render() replaces #app wholesale.
 let lastCatalog = null;
-const uiState = {query: "", market: "", asset_class: "", tf: "1D", days: "730"};
+const uiState = {query: "", market: "", asset_class: "", tf: "1D", days: "730", strategy: ""};
 const FIELD_IDS = {"s-query": "query", "s-market": "market", "s-class": "asset_class",
                    "s-tf": "tf", "s-days": "days"};
 
@@ -469,6 +473,8 @@ function wireEvents(){
   }
   const run = document.getElementById("t-run");
   if (run) run.addEventListener("click", runBacktest);
+  const strat = document.getElementById("t-strategy");
+  if (strat) strat.addEventListener("change", () => { uiState.strategy = strat.value; });
 
   const search = document.getElementById("s-search");
   if (search) search.addEventListener("click", searchCatalog);

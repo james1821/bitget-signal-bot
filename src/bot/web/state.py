@@ -17,6 +17,7 @@ import pandas as pd
 
 from bot.data import storage
 from bot.gate.registry import Registry
+from bot.strategies import COMBOS, STRATEGIES
 
 MAX_SIGNALS = 50
 
@@ -198,6 +199,12 @@ def build_state(*, registry_url: str, data_root: Path, reports_dir: Path) -> dic
         },
         "status_counts": counts,
         "strategies": strategies,
+        # The tester's dropdown is built from this catalogue on every render.
+        # Without it, a refresh (or a finished download) re-rendered the page
+        # with an empty strategy select: the hard-coded list was gone, and the
+        # replacement only existed in the first paint.
+        "strategy_names": list(STRATEGIES),
+        "strategy_combos": [f"combo:{name}" for name in COMBOS],
         "signals": signals,
         "data": series,
         "reports": reports(reports_dir),

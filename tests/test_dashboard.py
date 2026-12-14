@@ -18,6 +18,7 @@ import pytest
 from bot.data import storage
 from bot.gate.models import ValidatedStrategy, session_scope, utcnow
 from bot.gate.registry import Registry
+from bot.strategies import COMBOS, STRATEGIES
 from bot.web import template
 from bot.web.server import serve
 from bot.web.state import build_state, coverage
@@ -100,6 +101,10 @@ def test_state_reports_counts_and_strategies(tmp_path) -> None:
     assert state["strategies"][0]["symbol"] == "BTCUSDT"
     assert state["counts"]["series"] == 1
     assert state["counts"]["bars"] == 60
+    # The tester's dropdown is rebuilt from these lists on every render, so a
+    # state missing them produces an empty strategy select after a refresh.
+    assert state["strategy_names"] == list(STRATEGIES)
+    assert state["strategy_combos"] == [f"combo:{name}" for name in COMBOS]
 
 
 def test_state_includes_latest_validation_metrics(tmp_path) -> None:
@@ -185,8 +190,6 @@ def test_tester_offers_every_registered_strategy() -> None:
     It was a literal list inside the page, which is why the LuxAlgo ports were
     runnable from the CLI but never appeared in the dashboard.
     """
-    from bot.strategies import COMBOS, STRATEGIES
-
     page = template.render({})
     for name in STRATEGIES:
         assert f'"{name}"' in page, name
@@ -264,6 +267,10 @@ def test_api_state_returns_json(running_server) -> None:
     assert headers["Content-Type"] == "application/json"
     payload = json.loads(body)
     assert payload["counts"]["total"] == 1
+    # The page refreshes from this endpoint; it must carry the tester's
+    # catalogue or the re-rendered dropdown comes back empty.
+    assert payload["strategy_names"] == list(STRATEGIES)
+    assert "combo:trend_pair" in payload["strategy_combos"]
 
 
 def test_report_html_is_served(running_server) -> None:

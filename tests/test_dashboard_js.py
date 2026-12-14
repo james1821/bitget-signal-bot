@@ -70,10 +70,26 @@ def test_datepicker_writes_the_native_inputs(js: str) -> None:
     there, keep From <= To, and close on Escape / outside click."""
     assert "t-pick-from" in js
     assert "t-pick-to" in js
-    assert 'inp.value = ymd(new Date(viewYear, viewMonth, Number(b.dataset.day)))' in js
-    assert 'from.value > to.value' in js
+    assert "inp.value = ymd(new Date(viewYear, viewMonth, Number(b.dataset.day)))" in js
+    assert "from.value > to.value" in js
     assert 'ev.key === "Escape"' in js
     assert "closeDatePicker();" in js
+
+
+def test_strategy_dropdown_is_rebuilt_from_state(js: str) -> None:
+    """The select is a NEW node after every re-render, so it must be refilled
+    from the state catalogue each time.
+
+    A "filled once" dataset flag cannot survive render(), and when the list
+    moved from a hard-coded array to the server, the first /api/state refresh
+    (which lacked the catalogue) produced an empty dropdown. Assert both: the
+    source is state, and there is no once-only guard.
+    """
+    body = js[js.index("function populateTester(s){") :]
+    body = body[: body.index("\n}\n")]
+    assert "s.strategy_names" in body
+    assert "s.strategy_combos" in body
+    assert "dataset.filled" not in body
 
 
 def test_enter_key_triggers_search(js: str) -> None:
