@@ -53,6 +53,8 @@ class BacktestResult:
     exposure_bars: int
     bars: int
     notes: list[str] = field(default_factory=list)
+    cost_gate_skips: int = 0
+    min_stop_skips: int = 0
 
     @property
     def is_empty(self) -> bool:
@@ -157,6 +159,8 @@ def run_backtest(
     funding_paid_total = 0.0
     day_realized_r = 0.0
     current_day: int | None = None
+    cost_gate_skips = 0
+    min_stop_skips = 0
 
     entry_cost = costs.entry_cost_rate()
     exit_cost = costs.exit_cost_rate()
@@ -245,7 +249,7 @@ def run_backtest(
                 raw_open, pos, opening=False, slippage_rate=costs.slippage_rate
             )
             close_position(j, price, "signal", raw_price=raw_open)
-        if pos == FLAT and wanted != FLAT:
+        if pos == FLAT and wanted != FLAT and not (risk.long_only and wanted < 0):
             atr_prev = atr_values[j - 1]
             cooldown_ok = last_exit_index is None or (j - last_exit_index) >= risk.cooldown_bars
             # Degenerate-market guard: a (near-)zero ATR cannot produce an
@@ -274,13 +278,29 @@ def run_backtest(
                     and tp_overrides[j - 1] > 0
                 ):
                     tp_mult = float(tp_overrides[j - 1])
+                stop_distance = stop_mult * atr_prev
                 # Minimum-edge filter: a stop distance worth less than its own
                 # round-trip cost can only lose money, so refuse the entry.
                 edge_ok = True
                 if risk.min_risk_cost_multiple > 0:
-                    edge_ok = stop_mult * atr_prev >= (
+                    edge_ok = stop_distance >= (
                         risk.min_risk_cost_multiple * opens[j] * costs.round_trip_cost_rate()
                     )
+                if edge_ok and risk.max_cost_r > 0:
+                    estimated_cost_r = (
+                        opens[j] * costs.round_trip_cost_rate() / stop_distance
+                    )
+                    if estimated_cost_r > risk.max_cost_r:
+                        edge_ok = False
+                        cost_gate_skips += 1
+                if edge_ok and risk.min_stop_pct > 0:
+                    if stop_distance < risk.min_stop_pct * opens[j]:
+                        edge_ok = False
+                        min_stop_skips += 1
+                if edge_ok and risk.min_stop_atr > 0:
+                    if stop_distance < risk.min_stop_atr * atr_prev:
+                        edge_ok = False
+                        min_stop_skips += 1
                 if edge_ok:
                     pos = LONG if wanted > 0 else -1
                     raw_open = float(opens[j])
@@ -467,4 +487,6 @@ def run_backtest(
         metrics=metrics,
         exposure_bars=exposure_bars,
         bars=n,
+        cost_gate_skips=cost_gate_skips,
+        min_stop_skips=min_stop_skips,
     )

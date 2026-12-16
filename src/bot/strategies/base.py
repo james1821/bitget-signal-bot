@@ -78,6 +78,16 @@ class RiskParams:
     # Stop opening new positions once realised R on the current UTC day reaches
     # -max_daily_loss_r. 0 disables the breaker (the historic behaviour).
     max_daily_loss_r: float = 0.0
+    # Spot markets cannot be shorted. False keeps the historic long/short
+    # behaviour; True refuses every short entry.
+    long_only: bool = False
+    # Skip an entry when estimated round-trip cost (fees + slippage) divided
+    # by the stop distance exceeds this many R. 0 disables the gate.
+    max_cost_r: float = 0.0
+    # Minimum stop distance floors; entries with tighter stops are skipped.
+    # min_stop_pct is a fraction of entry price, min_stop_atr is in ATR units.
+    min_stop_pct: float = 0.0
+    min_stop_atr: float = 0.0
 
     def __post_init__(self) -> None:
         if self.stop_atr <= 0 or self.take_profit_atr < 0:
@@ -89,6 +99,9 @@ class RiskParams:
             ("breakeven_atr", self.breakeven_atr),
             ("min_risk_cost_multiple", self.min_risk_cost_multiple),
             ("max_daily_loss_r", self.max_daily_loss_r),
+            ("max_cost_r", self.max_cost_r),
+            ("min_stop_pct", self.min_stop_pct),
+            ("min_stop_atr", self.min_stop_atr),
         ):
             if not math.isfinite(value):
                 raise ValueError(f"{name} must be finite, got {value!r}")
@@ -97,6 +110,9 @@ class RiskParams:
             ("breakeven_atr", self.breakeven_atr),
             ("min_risk_cost_multiple", self.min_risk_cost_multiple),
             ("max_daily_loss_r", self.max_daily_loss_r),
+            ("max_cost_r", self.max_cost_r),
+            ("min_stop_pct", self.min_stop_pct),
+            ("min_stop_atr", self.min_stop_atr),
         ):
             if value < 0:
                 raise ValueError(f"{name} must be non-negative")
@@ -312,6 +328,14 @@ class Candidate:
             base += f"|be={self.risk.breakeven_atr:g}"
         if self.risk.max_daily_loss_r > 0:
             base += f"|dl={self.risk.max_daily_loss_r:g}"
+        if self.risk.long_only:
+            base += "|long_only"
+        if self.risk.max_cost_r > 0:
+            base += f"|max_cost_r={self.risk.max_cost_r:g}"
+        if self.risk.min_stop_pct > 0:
+            base += f"|min_stop_pct={self.risk.min_stop_pct:g}"
+        if self.risk.min_stop_atr > 0:
+            base += f"|min_stop_atr={self.risk.min_stop_atr:g}"
         return base
 
 
