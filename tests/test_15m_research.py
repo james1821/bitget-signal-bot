@@ -371,6 +371,27 @@ def test_cooldown_bars_are_enforced_after_every_exit(cooldown: int) -> None:
             assert gap_bars >= 1
 
 
+def test_stop_floor_atr_widens_a_tight_override() -> None:
+    frame = atr_bars([100.0] * 10, range_width=1.0)  # ATR = 1.0
+    stops = [np.nan, np.nan, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+    signals = Signals(
+        pd.Series([FLAT, FLAT] + [LONG] * 8, dtype="int8"),
+        stop_atr=pd.Series(stops, dtype="float64"),
+    )
+    base = dict(atr_n=1, stop_atr=2.0, take_profit_atr=0.0, max_holding_bars=100)
+    narrow = _run(frame, signals, risk=RiskParams(**base))
+    assert float(narrow.trades.iloc[0]["risk_per_unit"]) == pytest.approx(0.5)
+    widened = _run(
+        frame, signals, risk=RiskParams(stop_floor_atr=2.0, **base)
+    )
+    assert float(widened.trades.iloc[0]["risk_per_unit"]) == pytest.approx(2.0)
+    # A floor below the swing stop leaves it untouched.
+    untouched = _run(
+        frame, signals, risk=RiskParams(stop_floor_atr=0.25, **base)
+    )
+    assert float(untouched.trades.iloc[0]["risk_per_unit"]) == pytest.approx(0.5)
+
+
 def test_funding_fallback_charges_longs_and_credits_shorts() -> None:
     frame = atr_bars([100.0] * 30)
     costs = Costs(

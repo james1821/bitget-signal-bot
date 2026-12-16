@@ -393,6 +393,8 @@ def run_backtest(
                         and tp_overrides[j - 1] > 0
                     ):
                         tp_mult = float(tp_overrides[j - 1])
+                    if risk.stop_floor_atr > 0:
+                        stop_mult = max(stop_mult, float(risk.stop_floor_atr))
                     stop_distance = stop_mult * atr_prev
                     use_limit = (
                         risk.limit_entry

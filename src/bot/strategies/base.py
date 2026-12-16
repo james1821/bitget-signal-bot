@@ -88,6 +88,9 @@ class RiskParams:
     # min_stop_pct is a fraction of entry price, min_stop_atr is in ATR units.
     min_stop_pct: float = 0.0
     min_stop_atr: float = 0.0
+    # Widen the stop distance to at least this many ATRs instead of skipping.
+    # Applied after any per-bar stop override. 0 disables the floor.
+    stop_floor_atr: float = 0.0
     # Minimum bars a position must be held before a signal exit may close it.
     # Stops, targets and timeouts remain active at all times.
     min_hold_bars: int = 0
@@ -120,6 +123,7 @@ class RiskParams:
             ("max_cost_r", self.max_cost_r),
             ("min_stop_pct", self.min_stop_pct),
             ("min_stop_atr", self.min_stop_atr),
+            ("stop_floor_atr", self.stop_floor_atr),
             ("min_vol_pct", self.min_vol_pct),
         ):
             if not math.isfinite(value):
@@ -132,6 +136,7 @@ class RiskParams:
             ("max_cost_r", self.max_cost_r),
             ("min_stop_pct", self.min_stop_pct),
             ("min_stop_atr", self.min_stop_atr),
+            ("stop_floor_atr", self.stop_floor_atr),
             ("min_vol_pct", self.min_vol_pct),
         ):
             if value < 0:
@@ -368,6 +373,8 @@ class Candidate:
             base += f"|min_stop_pct={self.risk.min_stop_pct:g}"
         if self.risk.min_stop_atr > 0:
             base += f"|min_stop_atr={self.risk.min_stop_atr:g}"
+        if self.risk.stop_floor_atr > 0:
+            base += f"|stop_floor_atr={self.risk.stop_floor_atr:g}"
         if self.risk.min_hold_bars > 0:
             base += f"|min_hold={self.risk.min_hold_bars}"
         if not self.risk.signal_exit_enabled:
