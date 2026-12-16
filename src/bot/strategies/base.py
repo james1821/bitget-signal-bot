@@ -112,6 +112,22 @@ class RiskParams:
     # Chop filter: ADX(adx_n) must be at least min_adx. 0 disables the filter.
     min_adx: float = 0.0
     adx_n: int = 14
+    # Partial exit: once favourable excursion reaches partial_exit_r R, close
+    # partial_exit_fraction of the position and move the stop to breakeven.
+    # 0 disables the partial exit.
+    partial_exit_r: float = 0.0
+    partial_exit_fraction: float = 0.5
+    # Cap on entries per UTC day; 0 disables the cap.
+    max_trades_per_day: int = 0
+    # Minimum setup score required on the signal bar; 0 disables the filter.
+    min_setup_score: float = 0.0
+    # UTC hours during which entries are allowed; empty allows every hour.
+    session_hours: tuple[int, ...] = ()
+    # When True, higher-timeframe bias comes from precomputed causal columns
+    # ``htf_long_ok`` / ``htf_short_ok`` (and optionally ``htf_adx``) attached
+    # to the execution frame instead of an EMA on the execution timeframe.
+    htf_use_columns: bool = False
+    min_htf_adx: float = 0.0
 
     def __post_init__(self) -> None:
         if self.stop_atr <= 0 or self.take_profit_atr < 0:
@@ -129,6 +145,10 @@ class RiskParams:
             ("stop_floor_atr", self.stop_floor_atr),
             ("min_vol_pct", self.min_vol_pct),
             ("min_adx", self.min_adx),
+            ("partial_exit_r", self.partial_exit_r),
+            ("partial_exit_fraction", self.partial_exit_fraction),
+            ("min_setup_score", self.min_setup_score),
+            ("min_htf_adx", self.min_htf_adx),
         ):
             if not math.isfinite(value):
                 raise ValueError(f"{name} must be finite, got {value!r}")
@@ -143,6 +163,10 @@ class RiskParams:
             ("stop_floor_atr", self.stop_floor_atr),
             ("min_vol_pct", self.min_vol_pct),
             ("min_adx", self.min_adx),
+            ("partial_exit_r", self.partial_exit_r),
+            ("partial_exit_fraction", self.partial_exit_fraction),
+            ("min_setup_score", self.min_setup_score),
+            ("min_htf_adx", self.min_htf_adx),
         ):
             if value < 0:
                 raise ValueError(f"{name} must be non-negative")
@@ -160,6 +184,13 @@ class RiskParams:
             raise ValueError("htf_slope_bars must be >= 1")
         if self.adx_n < 1:
             raise ValueError("adx_n must be >= 1")
+        if not 0.0 <= self.partial_exit_fraction < 1.0:
+            raise ValueError("partial_exit_fraction must be in [0, 1)")
+        if self.max_trades_per_day < 0:
+            raise ValueError("max_trades_per_day must be non-negative")
+        for hour in self.session_hours:
+            if not isinstance(hour, int) or not 0 <= hour <= 23:
+                raise ValueError("session_hours entries must be integers in [0, 23]")
         if self.intrabar_priority not in {"stop_first", "target_first"}:
             raise ValueError("intrabar_priority must be 'stop_first' or 'target_first'")
 
@@ -229,6 +260,8 @@ class Signals:
     # Optional per-bar limit price for limit-order entries, indexed at the
     # signal bar. NaN means no limit price is available for that bar.
     limit_price: pd.Series | None = None
+    # Optional per-bar setup score, indexed at the signal bar.
+    score: pd.Series | None = None
 
     def __post_init__(self) -> None:
         valid = self.position.dropna().unique()
@@ -244,6 +277,7 @@ class Signals:
             ("stop_atr", self.stop_atr),
             ("take_profit_atr", self.take_profit_atr),
             ("limit_price", self.limit_price),
+            ("score", self.score),
         ):
             if series is None:
                 continue
@@ -394,6 +428,18 @@ class Candidate:
             base += f"|min_vol={self.risk.min_vol_pct:g}"
         if self.risk.min_adx > 0:
             base += f"|min_adx={self.risk.min_adx:g}"
+        if self.risk.partial_exit_r > 0:
+            base += f"|partial={self.risk.partial_exit_r:g}/{self.risk.partial_exit_fraction:g}"
+        if self.risk.max_trades_per_day > 0:
+            base += f"|max_trades_day={self.risk.max_trades_per_day}"
+        if self.risk.min_setup_score > 0:
+            base += f"|min_score={self.risk.min_setup_score:g}"
+        if self.risk.session_hours:
+            base += "|hours=" + ",".join(str(h) for h in self.risk.session_hours)
+        if self.risk.htf_use_columns:
+            base += "|htf_cols"
+        if self.risk.min_htf_adx > 0:
+            base += f"|htf_adx={self.risk.min_htf_adx:g}"
         return base
 
 

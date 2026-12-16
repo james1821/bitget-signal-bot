@@ -89,21 +89,86 @@ def compute_indicators(df: pd.DataFrame) -> FifteenMinIndicators:
     )
 
 
+def attach_htf_bias(
+    frame: pd.DataFrame,
+    htf_frame: pd.DataFrame,
+    *,
+    htf_interval_ms: int,
+    exec_interval_ms: int = 15 * 60 * 1000,
+    ema_bars: int = 20,
+    slope_bars: int = 3,
+    adx_n: int = 14,
+) -> pd.DataFrame:
+    """Attach causal higher-timeframe bias columns to an execution frame.
+
+    Only HTF bars that have *closed* by the execution bar's close are joined,
+    so a 15m decision at bar i's close can use the HTF bar finishing at or
+    before that same instant. The output columns are ``htf_long_ok``,
+    ``htf_short_ok``, ``htf_adx`` and ``htf_bias``.
+    """
+    out = frame.copy()
+    htf = htf_frame.sort_values("ts").reset_index(drop=True)
+    close = htf["close"].astype("float64")
+    htf_ema = ema(close, int(ema_bars))
+    slope = htf_ema.diff(int(slope_bars))
+    htf_adx, _, _ = adx(
+        htf["high"].astype("float64"),
+        htf["low"].astype("float64"),
+        close,
+        period=int(adx_n),
+    )
+    right = pd.DataFrame(
+        {
+            "htf_close_ts": htf["ts"].astype("int64") + int(htf_interval_ms),
+            "htf_long_ok": ((slope > 0) & htf_ema.notna()).fillna(False).to_numpy(dtype=bool),
+            "htf_short_ok": ((slope < 0) & htf_ema.notna()).fillna(False).to_numpy(dtype=bool),
+            "htf_adx": htf_adx.to_numpy(dtype="float64"),
+        }
+    )
+    left = pd.DataFrame(
+        {"__pos": np.arange(len(out)), "exec_close_ts": out["ts"].astype("int64") + int(exec_interval_ms)}
+    )
+    merged = pd.merge_asof(
+        left.sort_values("exec_close_ts"),
+        right.sort_values("htf_close_ts"),
+        left_on="exec_close_ts",
+        right_on="htf_close_ts",
+        direction="backward",
+        allow_exact_matches=True,
+    ).sort_values("__pos")
+    long_ok = merged["htf_long_ok"].fillna(False).to_numpy(dtype=bool)
+    short_ok = merged["htf_short_ok"].fillna(False).to_numpy(dtype=bool)
+    out["htf_long_ok"] = long_ok
+    out["htf_short_ok"] = short_ok
+    out["htf_adx"] = merged["htf_adx"].to_numpy(dtype="float64")
+    out["htf_bias"] = np.where(long_ok, "bull", np.where(short_ok, "bear", "sideways"))
+    return out
+
+
 def regime_filters(
     df: pd.DataFrame, risk: RiskParams
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Causal entry filters: (htf_long_ok, htf_short_ok, vol_ok).
 
-    The higher-timeframe trend is an EMA on the current timeframe whose slope
-    is measured over ``htf_slope_bars``; both series use only bars <= t. The
-    volatility filter requires ATR/close >= ``min_vol_pct``.
+    With ``htf_use_columns`` the directional bias comes from precomputed causal
+    higher-timeframe columns (see :func:`attach_htf_bias`). Otherwise it is an
+    EMA on the execution timeframe whose slope is measured over
+    ``htf_slope_bars``; both series use only bars <= t. The volatility filter
+    requires ATR/close >= ``min_vol_pct``.
     """
     n = len(df)
     if n == 0:
         empty = np.zeros(0, dtype=bool)
         return empty, empty, empty
     close = df["close"].astype("float64")
-    if int(risk.htf_ema_bars) > 0:
+    if risk.htf_use_columns:
+        if "htf_long_ok" not in df.columns or "htf_short_ok" not in df.columns:
+            raise ValueError(
+                "htf_use_columns requires htf_long_ok and htf_short_ok columns"
+            )
+        htf_long = df["htf_long_ok"].fillna(False).to_numpy(dtype=bool)
+        htf_short = df["htf_short_ok"].fillna(False).to_numpy(dtype=bool)
+    elif int(risk.htf_ema_bars) > 0:
         htf_ema = ema(close, int(risk.htf_ema_bars))
         slope = htf_ema.diff(int(risk.htf_slope_bars))
         valid = htf_ema.notna()
@@ -129,6 +194,15 @@ def regime_filters(
             (adx_values >= float(risk.min_adx)).fillna(False).to_numpy(dtype=bool)
         )
         vol_ok = vol_ok & chop_ok
+    if risk.htf_use_columns and float(risk.min_htf_adx) > 0:
+        if "htf_adx" not in df.columns:
+            raise ValueError("min_htf_adx requires the htf_adx column")
+        htf_chop_ok = (
+            (df["htf_adx"].astype("float64") >= float(risk.min_htf_adx))
+            .fillna(False)
+            .to_numpy(dtype=bool)
+        )
+        vol_ok = vol_ok & htf_chop_ok
     return htf_long, htf_short, vol_ok
 
 
@@ -229,10 +303,27 @@ class FifteenMinTrade(Strategy):
             dtype="float64"
         )
         htf_long_ok, htf_short_ok, vol_ok = regime_filters(df, resolved)
-
         n = len(df)
+        mid = ind.ema_mid.to_numpy(dtype="float64")
+        with np.errstate(divide="ignore", invalid="ignore"):
+            trend_sep = np.abs(fast - slow) / atr_values
+            long_depth = (mid - low) / atr_values
+            short_depth = (high - mid) / atr_values
+            bar_range = (high - low) / atr_values
+            if "volume" in df.columns:
+                volume = df["volume"].astype("float64")
+                vol_mean = volume.rolling(20, min_periods=5).mean()
+                volume_ratio = (volume / vol_mean).fillna(1.0).to_numpy(dtype="float64")
+            else:
+                volume_ratio = np.ones(n, dtype="float64")
+        trend_sep = np.nan_to_num(trend_sep, nan=0.0, posinf=0.0, neginf=0.0)
+        bar_range = np.nan_to_num(bar_range, nan=0.0, posinf=0.0, neginf=0.0)
+        long_depth = np.nan_to_num(long_depth, nan=0.0, posinf=0.0, neginf=0.0)
+        short_depth = np.nan_to_num(short_depth, nan=0.0, posinf=0.0, neginf=0.0)
+
         position = np.zeros(n, dtype="int8")
         stop_mult = np.full(n, np.nan, dtype="float64")
+        score = np.full(n, np.nan, dtype="float64")
         pos = FLAT
         long_active = False
         short_active = False
@@ -308,6 +399,9 @@ class FifteenMinTrade(Strategy):
                     atr_values=atr_values,
                     risk=resolved,
                 )
+                score[i] = (
+                    long_depth[i] + trend_sep[i] + bar_range[i] + volume_ratio[i]
+                )
             elif short_ok:
                 pos = SHORT
                 position[i] = SHORT
@@ -321,9 +415,13 @@ class FifteenMinTrade(Strategy):
                     atr_values=atr_values,
                     risk=resolved,
                 )
+                score[i] = (
+                    short_depth[i] + trend_sep[i] + bar_range[i] + volume_ratio[i]
+                )
 
         return Signals(
             pd.Series(position, index=df.index, dtype="int8"),
             stop_atr=pd.Series(stop_mult, index=df.index, dtype="float64"),
             limit_price=pd.Series(ind.ema_mid.to_numpy(), index=df.index, dtype="float64"),
+            score=pd.Series(score, index=df.index, dtype="float64"),
         )

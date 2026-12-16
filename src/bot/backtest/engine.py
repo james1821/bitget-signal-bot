@@ -92,6 +92,7 @@ TRADE_COLUMNS = [
     "both_levels_touched",
     "stop_path",
     "target_path",
+    "setup_score",
 ]
 
 
@@ -156,6 +157,11 @@ def run_backtest(
         if signals.limit_price is not None
         else None
     )
+    score_values = (
+        signals.score.reset_index(drop=True).to_numpy(dtype="float64")
+        if signals.score is not None
+        else None
+    )
 
     trades: list[dict[str, float | int | bool | str]] = []
     equity_curve = np.full(n, np.nan, dtype="float64")
@@ -166,7 +172,13 @@ def run_backtest(
     entry_price = stop_price = target_price = 0.0
     entry_index = 0
     entry_capital = 1.0
-    funding_accrued = 0.0
+    funding_weighted_per_unit = 0.0
+    remaining_fraction = 1.0
+    partial_taken = False
+    acc_gross_per_unit = 0.0
+    acc_fees_per_unit = 0.0
+    acc_slippage_per_unit = 0.0
+    score_used = float("nan")
     entry_slippage_per_unit = 0.0
     stop_path: list[list[float | int | str]] = []
     target_path: list[list[float | int]] = []
@@ -178,6 +190,7 @@ def run_backtest(
     funding_paid_total = 0.0
     day_realized_r = 0.0
     current_day: int | None = None
+    entries_today = 0
     cost_gate_skips = 0
     min_stop_skips = 0
     limit_orders_placed = 0
@@ -191,7 +204,10 @@ def run_backtest(
     pending_stop_mult = 0.0
     pending_tp_mult = 0.0
     pending_atr = 0.0
+    pending_score = float("nan")
     limit_blocked_side = FLAT
+    partial_enabled = risk.partial_exit_r > 0 and risk.partial_exit_fraction > 0
+    session_hours = set(risk.session_hours) if risk.session_hours else None
 
     entry_cost = costs.entry_cost_rate()
     exit_cost = costs.exit_cost_rate()
@@ -245,6 +261,12 @@ def run_backtest(
                 return False
         return edge_ok
 
+    def session_ok(j: int) -> bool:
+        if session_hours is None:
+            return True
+        hour = (int(ts[j]) // 3_600_000) % 24
+        return hour in session_hours
+
     def close_position(
         j: int,
         price: float,
@@ -254,22 +276,25 @@ def run_backtest(
         exit_gap: bool = False,
         both_levels: bool = False,
     ) -> None:
-        nonlocal equity, pos, funding_accrued, fee_paid_total, funding_paid_total
+        nonlocal equity, pos, funding_weighted_per_unit, fee_paid_total, funding_paid_total
         nonlocal last_exit_index, day_realized_r, current_day
+        nonlocal remaining_fraction, partial_taken
+        nonlocal acc_gross_per_unit, acc_fees_per_unit, acc_slippage_per_unit
         side = pos
-        gross_per_unit = side * (price - entry_price)
-        if entry_fee_rate_used == exit_fee_rate_used:
-            fees_per_unit = (entry_price + price) * exit_fee_rate_used
-        else:
-            fees_per_unit = entry_price * entry_fee_rate_used + price * exit_fee_rate_used
-        net_per_unit = gross_per_unit - fees_per_unit + funding_accrued
+        rem = remaining_fraction
+        gross_final = side * (price - entry_price)
+        fees_final = entry_price * entry_fee_rate_used + price * exit_fee_rate_used
+        exit_slippage_final = (
+            side * (raw_price - price) if raw_price is not None else 0.0
+        )
+        slippage_final = entry_slippage_per_unit + exit_slippage_final
+        gross_total = acc_gross_per_unit + rem * gross_final
+        fees_total = acc_fees_per_unit + rem * fees_final
+        slippage_total = acc_slippage_per_unit + rem * slippage_final
+        net_per_unit = gross_total - fees_total + funding_weighted_per_unit
         risk_per_unit = abs(entry_price - stop_price)
         if risk_per_unit < EPS:
             risk_per_unit = EPS
-        exit_slippage_per_unit = (
-            side * (raw_price - price) if raw_price is not None else 0.0
-        )
-        slippage_per_unit = entry_slippage_per_unit + exit_slippage_per_unit
 
         trades.append(
             {
@@ -283,18 +308,21 @@ def run_backtest(
                 "risk_per_unit": float(risk_per_unit),
                 "bars_held": float(j - entry_index),
                 "exit_reason": reason,
-                "gross_r": float(gross_per_unit / risk_per_unit),
+                "gross_r": float(gross_total / risk_per_unit),
                 "r_multiple": float(net_per_unit / risk_per_unit),
                 "return_pct": float(net_per_unit / entry_price * 100.0),
-                "fees_paid": float(fees_per_unit * entry_capital / entry_price),
-                "funding_paid": float(-funding_accrued * entry_capital / entry_price),
-                "fees_r": float(fees_per_unit / risk_per_unit),
-                "funding_r": float(-funding_accrued / risk_per_unit),
-                "slippage_r": float(slippage_per_unit / risk_per_unit),
+                "fees_paid": float(fees_total * entry_capital / entry_price),
+                "funding_paid": float(
+                    -funding_weighted_per_unit * entry_capital / entry_price
+                ),
+                "fees_r": float(fees_total / risk_per_unit),
+                "funding_r": float(-funding_weighted_per_unit / risk_per_unit),
+                "slippage_r": float(slippage_total / risk_per_unit),
                 "exit_gap": bool(exit_gap),
                 "both_levels_touched": bool(both_levels),
                 "stop_path": json.dumps(stop_path, separators=(",", ":")),
                 "target_path": json.dumps(target_path, separators=(",", ":")),
+                "setup_score": float(score_used),
             }
         )
 
@@ -305,13 +333,39 @@ def run_backtest(
             current_day = exit_day
             day_realized_r = 0.0
         day_realized_r += net_per_unit / risk_per_unit
-        fee_paid_total += fees_per_unit * entry_capital / entry_price
-        funding_paid_total += -funding_accrued * entry_capital / entry_price
+        fee_paid_total += fees_total * entry_capital / entry_price
+        funding_paid_total += -funding_weighted_per_unit * entry_capital / entry_price
         pos = FLAT
         last_exit_index = j
-        funding_accrued = 0.0
+        funding_weighted_per_unit = 0.0
+        remaining_fraction = 1.0
+        partial_taken = False
+        acc_gross_per_unit = 0.0
+        acc_fees_per_unit = 0.0
+        acc_slippage_per_unit = 0.0
         stop_path.clear()
         target_path.clear()
+
+    def take_partial(j: int, raw_price: float, fraction: float) -> None:
+        nonlocal remaining_fraction, partial_taken
+        nonlocal acc_gross_per_unit, acc_fees_per_unit, acc_slippage_per_unit
+        side = pos
+        price = apply_slippage(
+            raw_price,
+            side,
+            opening=False,
+            slippage_rate=bar_slippage_rate(j, raw_price),
+        )
+        f = min(max(fraction, 0.0), remaining_fraction)
+        gross = side * (price - entry_price) * f
+        fees = (entry_price * entry_fee_rate_used + price * exit_fee_rate_used) * f
+        exit_slip = side * (raw_price - price)
+        slip = (entry_slippage_per_unit + exit_slip) * f
+        acc_gross_per_unit += gross
+        acc_fees_per_unit += fees
+        acc_slippage_per_unit += slip
+        remaining_fraction -= f
+        partial_taken = True
 
     for j in range(1, n):
         bar_day = int(ts[j]) // 86_400_000
@@ -320,6 +374,7 @@ def run_backtest(
         elif bar_day != current_day:
             current_day = bar_day
             day_realized_r = 0.0
+            entries_today = 0
         wanted = int(desired[j - 1])
 
         # (1) Signal change executes at this bar's open. A minimum holding
@@ -376,7 +431,27 @@ def run_backtest(
                 daily_ok = (
                     risk.max_daily_loss_r <= 0 or day_realized_r > -risk.max_daily_loss_r
                 )
-                if sane_atr and cooldown_ok and daily_ok:
+                day_cap_ok = (
+                    risk.max_trades_per_day <= 0 or entries_today < risk.max_trades_per_day
+                )
+                setup_score_value = float("nan")
+                if score_values is not None and j - 1 < len(score_values):
+                    setup_score_value = float(score_values[j - 1])
+                score_ok = (
+                    risk.min_setup_score <= 0
+                    or (
+                        np.isfinite(setup_score_value)
+                        and setup_score_value >= risk.min_setup_score
+                    )
+                )
+                if (
+                    sane_atr
+                    and cooldown_ok
+                    and daily_ok
+                    and day_cap_ok
+                    and session_ok(j)
+                    and score_ok
+                ):
                     # Per-bar overrides are indexed at the signal bar (j-1), so
                     # the levels for this fill depend only on data known before it.
                     stop_mult = risk.stop_atr
@@ -414,6 +489,7 @@ def run_backtest(
                             pending_stop_mult = stop_mult
                             pending_tp_mult = tp_mult
                             pending_atr = float(atr_prev)
+                            pending_score = setup_score_value
                             limit_orders_placed += 1
                         else:
                             pos = FLAT
@@ -439,9 +515,16 @@ def run_backtest(
                         )
                         entry_index = j
                         entry_capital = equity
-                        funding_accrued = 0.0
+                        funding_weighted_per_unit = 0.0
+                        remaining_fraction = 1.0
+                        partial_taken = False
+                        acc_gross_per_unit = 0.0
+                        acc_fees_per_unit = 0.0
+                        acc_slippage_per_unit = 0.0
+                        score_used = setup_score_value
                         atr_at_entry = float(atr_prev)
                         best_extreme = float(entry_price)
+                        entries_today += 1
                         stop_path.clear()
                         stop_path.append([int(ts[j]), float(stop_price), "initial"])
                         target_path.clear()
@@ -459,7 +542,10 @@ def run_backtest(
                     if pending_side == LONG
                     else highs[j] >= pending_limit
                 )
-                if touched:
+                fill_day_cap_ok = (
+                    risk.max_trades_per_day <= 0 or entries_today < risk.max_trades_per_day
+                )
+                if touched and session_ok(j) and fill_day_cap_ok:
                     pos = pending_side
                     # Conservative fill: a resting limit fills at its limit price
                     # (no price improvement from a gap), with zero entry slippage
@@ -477,9 +563,16 @@ def run_backtest(
                     )
                     entry_index = j
                     entry_capital = equity
-                    funding_accrued = 0.0
+                    funding_weighted_per_unit = 0.0
+                    remaining_fraction = 1.0
+                    partial_taken = False
+                    acc_gross_per_unit = 0.0
+                    acc_fees_per_unit = 0.0
+                    acc_slippage_per_unit = 0.0
+                    score_used = pending_score
                     atr_at_entry = pending_atr
                     best_extreme = float(entry_price)
+                    entries_today += 1
                     stop_path.clear()
                     stop_path.append([int(ts[j]), float(stop_price), "initial"])
                     target_path.clear()
@@ -515,6 +608,13 @@ def run_backtest(
                 if be_active and be_better:
                     eff_stop = float(entry_price)
                     stop_reason = "trail"
+            if partial_taken:
+                be_better = (pos == LONG and entry_price > eff_stop) or (
+                    pos == SHORT and entry_price < eff_stop
+                )
+                if be_better:
+                    eff_stop = float(entry_price)
+                    stop_reason = "trail"
             # Persist the exact levels used on this bar. The initial stop/target
             # remain stop_price/target_price; these paths are diagnostics for
             # the trade viewer and never feed back into execution.
@@ -525,6 +625,8 @@ def run_backtest(
                 target_path.append([int(ts[j]), float(target_price)])
             both_levels = False
             gap_exit = False
+            initial_risk = abs(entry_price - stop_price)
+            partial_level = entry_price + pos * risk.partial_exit_r * initial_risk
             if pos == LONG:
                 gap_stop = opens[j] <= eff_stop
                 hit_stop = lows[j] <= eff_stop
@@ -540,6 +642,20 @@ def run_backtest(
                     exit_price = opens[j] if gap_stop else eff_stop
                     gap_exit = bool(gap_stop)
                     reason = stop_reason
+                if (
+                    exit_price is None
+                    and partial_enabled
+                    and not partial_taken
+                    and highs[j] >= partial_level
+                ):
+                    raw_fill = opens[j] if opens[j] >= partial_level else partial_level
+                    take_partial(j, float(raw_fill), risk.partial_exit_fraction)
+                    if lows[j] <= entry_price:
+                        exit_price, reason = float(entry_price), "partial_be"
+                    elif has_target and (gap_target or hit_target):
+                        exit_price = opens[j] if gap_target else target_price
+                        gap_exit = bool(gap_target)
+                        reason = "target"
                 if exit_price is None and (gap_target or hit_target):
                     exit_price = opens[j] if gap_target else target_price
                     gap_exit = bool(gap_target)
@@ -559,6 +675,20 @@ def run_backtest(
                     exit_price = opens[j] if gap_stop else eff_stop
                     gap_exit = bool(gap_stop)
                     reason = stop_reason
+                if (
+                    exit_price is None
+                    and partial_enabled
+                    and not partial_taken
+                    and lows[j] <= partial_level
+                ):
+                    raw_fill = opens[j] if opens[j] <= partial_level else partial_level
+                    take_partial(j, float(raw_fill), risk.partial_exit_fraction)
+                    if highs[j] >= entry_price:
+                        exit_price, reason = float(entry_price), "partial_be"
+                    elif has_target and (gap_target or hit_target):
+                        exit_price = opens[j] if gap_target else target_price
+                        gap_exit = bool(gap_target)
+                        reason = "target"
                 if exit_price is None and (gap_target or hit_target):
                     exit_price = opens[j] if gap_target else target_price
                     gap_exit = bool(gap_target)
@@ -581,9 +711,12 @@ def run_backtest(
                     both_levels=both_levels,
                 )
 
-        # (3) Funding accrues for every bar held, including the entry bar.
+        # (3) Funding accrues for every bar held, including the entry bar,
+        #     weighted by the fraction of the position still open.
         if pos != FLAT:
-            funding_accrued += -pos * entry_price * funding[j]
+            funding_weighted_per_unit += (
+                -pos * entry_price * funding[j] * remaining_fraction
+            )
 
         # (4) Time stop at this bar's close.
         if pos != FLAT and (j - entry_index) >= risk.max_holding_bars:

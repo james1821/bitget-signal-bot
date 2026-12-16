@@ -492,3 +492,194 @@ def test_walk_forward_fixed_parameters_mode_runs_every_fold() -> None:
     assert len(result.folds) == 3
     assert all(f.test_trades >= 1 for f in result.folds)
     assert all(f.chosen == candidate.key for f in result.folds)
+
+
+# ------------------------------------------------------- step 4 partial exit
+
+
+def test_partial_exit_takes_half_at_1r_and_trails_remainder() -> None:
+    n = 10
+    prices = [100.0, 100.0, 102.0, 104.0, 104.0, 104.0, 104.0, 104.0, 104.0, 104.0]
+    highs = [100.5, 100.5, 103.0, 105.0] + [104.5] * 6
+    lows = [99.5, 99.5, 101.0, 102.5] + [103.5] * 6
+    opens = [100.0, 100.0, 101.0, 103.0] + [104.0] * 6
+    frame = atr_bars(
+        prices, range_width=1.0, opens=opens, highs=highs, lows=lows
+    )
+    mapping = {**dict.fromkeys(range(4), LONG), **dict.fromkeys(range(4, n), FLAT)}
+    risk = RiskParams(
+        atr_n=1,
+        stop_atr=2.0,
+        take_profit_atr=0.0,
+        max_holding_bars=100,
+        partial_exit_r=1.0,
+        partial_exit_fraction=0.5,
+    )
+    result = _run(frame, flat_signals(n, mapping), risk=risk)
+    trade = result.trades.iloc[0]
+    # 50% at +1R (102), 50% at 104 (+2R) -> weighted gross 1.5R.
+    assert float(trade["gross_r"]) == pytest.approx(1.5)
+    assert float(trade["r_multiple"]) == pytest.approx(1.5)
+    assert float(trade["bars_held"]) == 4
+
+    # With costs the partial's fees and slippage are included in the trade.
+    costly = Costs(taker_fee_bps=6.0, maker_fee_bps=2.0, slippage_bps=5.0, funding_enabled=False)
+    res_cost = _run(frame, flat_signals(n, mapping), risk=risk, costs=costly)
+    ct = res_cost.trades.iloc[0]
+    assert float(ct["fees_r"]) > 0
+    assert float(ct["slippage_r"]) > 0
+    assert float(ct["r_multiple"]) == pytest.approx(
+        float(ct["gross_r"]) - float(ct["fees_r"]), abs=1e-9
+    )
+
+
+def test_partial_exit_moves_stop_to_breakeven_same_bar() -> None:
+    n = 8
+    frame = atr_bars(
+        [100.0, 100.0, 101.0, 101.0, 101.0, 101.0, 101.0, 101.0],
+        range_width=1.0,
+        opens=[100.0, 100.0, 100.0, 101.0, 101.0, 101.0, 101.0, 101.0],
+        highs=[100.5, 100.5, 103.0, 101.5, 101.5, 101.5, 101.5, 101.5],
+        lows=[99.5, 99.5, 99.5, 100.5, 100.5, 100.5, 100.5, 100.5],
+    )
+    risk = RiskParams(
+        atr_n=1,
+        stop_atr=2.0,
+        take_profit_atr=0.0,
+        max_holding_bars=100,
+        partial_exit_r=1.0,
+        partial_exit_fraction=0.5,
+    )
+    result = _run(frame, _hold(n, LONG), risk=risk)
+    trade = result.trades.iloc[0]
+    assert trade["exit_reason"] == "partial_be"
+    # Half banked +1R, half exited at breakeven (0R) -> 0.5R gross.
+    assert float(trade["gross_r"]) == pytest.approx(0.5)
+
+
+# ------------------------------------------- step 5 frequency and quality
+
+
+def test_max_trades_per_day_caps_entries() -> None:
+    interval = 3_600_000  # 1H bars -> 24 bars per UTC day
+    n = 72
+    frame = atr_bars([100.0] * n, interval_ms=interval)
+    risk = RiskParams(
+        atr_n=1,
+        stop_atr=100.0,
+        take_profit_atr=0.0,
+        max_holding_bars=1,
+        max_trades_per_day=1,
+    )
+    result = _run(frame, _hold(n, LONG), risk=risk)
+    assert len(result.trades) >= 2
+    days = (result.trades["entry_ts"].to_numpy(dtype="float64") // DAY_MS).astype(int)
+    counts = pd.Series(days).value_counts()
+    assert int(counts.max()) == 1
+
+
+def test_setup_score_threshold_filters_entries_and_records_score() -> None:
+    n = 10
+    frame = atr_bars([100.0] * n)
+    position = pd.Series([LONG] * n, dtype="int8")
+    base = dict(atr_n=1, stop_atr=2.0, take_profit_atr=0.0, max_holding_bars=100)
+    low = Signals(position, score=pd.Series([1.0] * n, dtype="float64"))
+    assert _run(frame, low, risk=RiskParams(min_setup_score=2.0, **base)).trades.empty
+    high = Signals(position, score=pd.Series([3.5] * n, dtype="float64"))
+    allowed = _run(frame, high, risk=RiskParams(min_setup_score=2.0, **base))
+    assert not allowed.trades.empty
+    assert float(allowed.trades.iloc[0]["setup_score"]) == pytest.approx(3.5)
+
+
+def test_session_filter_restricts_entry_hours() -> None:
+    interval = 3_600_000
+    frame = atr_bars([100.0] * 12, interval_ms=interval)  # starts 00:00 UTC
+    base = dict(atr_n=1, stop_atr=2.0, take_profit_atr=0.0, max_holding_bars=100)
+    # First possible entry is bar 1 = 01:00 UTC.
+    allowed = _run(
+        frame, _hold(12, LONG), risk=RiskParams(session_hours=(1,), **base)
+    )
+    assert not allowed.trades.empty
+    blocked = _run(
+        frame, _hold(12, LONG), risk=RiskParams(session_hours=(23,), **base)
+    )
+    assert blocked.trades.empty
+
+
+def test_htf_columns_are_causal_and_directional() -> None:
+    from bot.strategies.fifteen_min import attach_htf_bias, regime_filters
+
+    n_15 = 400
+    ts15 = [i * 900_000 for i in range(n_15)]
+    close15 = [100.0 + 0.01 * i for i in range(n_15)]
+    frame15 = pd.DataFrame(
+        {
+            "ts": ts15,
+            "open": close15,
+            "high": [c + 0.5 for c in close15],
+            "low": [c - 0.5 for c in close15],
+            "close": close15,
+            "volume": [1.0] * n_15,
+        }
+    )
+    n_1h = 120
+    ts1h = [i * 3_600_000 for i in range(n_1h)]
+    close1h = [100.0 + 0.05 * i for i in range(n_1h)]
+    frame1h = pd.DataFrame(
+        {
+            "ts": ts1h,
+            "open": close1h,
+            "high": [c + 0.5 for c in close1h],
+            "low": [c - 0.5 for c in close1h],
+            "close": close1h,
+            "volume": [1.0] * n_1h,
+        }
+    )
+    attached = attach_htf_bias(
+        frame15, frame1h, htf_interval_ms=3_600_000, ema_bars=5, slope_bars=2
+    )
+    assert {"htf_long_ok", "htf_short_ok", "htf_adx", "htf_bias"} <= set(attached.columns)
+    assert bool(attached["htf_long_ok"].iloc[-1]) is True
+    assert bool(attached["htf_short_ok"].iloc[-1]) is False
+    # Prefix causality: truncating the 15m frame cannot change earlier labels.
+    prefix = attach_htf_bias(
+        frame15.iloc[:200].reset_index(drop=True),
+        frame1h,
+        htf_interval_ms=3_600_000,
+        ema_bars=5,
+        slope_bars=2,
+    )
+    assert np.array_equal(
+        attached["htf_long_ok"].iloc[:200].to_numpy(),
+        prefix["htf_long_ok"].to_numpy(),
+    )
+    # The first 15m bars cannot see an HTF bar that has not closed yet.
+    early = attach_htf_bias(
+        frame15.iloc[:2].reset_index(drop=True),
+        frame1h,
+        htf_interval_ms=3_600_000,
+        ema_bars=5,
+        slope_bars=2,
+    )
+    assert not bool(early["htf_long_ok"].iloc[0])
+
+    risk = RiskParams(htf_use_columns=True)
+    long_ok, short_ok, _ = regime_filters(attached, risk)
+    assert bool(long_ok[-1]) is True
+    assert bool(short_ok[-1]) is False
+
+    falling = attach_htf_bias(
+        frame15,
+        frame1h.assign(
+            close=[300.0 - 0.5 * i for i in range(n_1h)],
+            high=[300.5 - 0.5 * i for i in range(n_1h)],
+            low=[299.5 - 0.5 * i for i in range(n_1h)],
+            open=[300.0 - 0.5 * i for i in range(n_1h)],
+        ),
+        htf_interval_ms=3_600_000,
+        ema_bars=5,
+        slope_bars=2,
+    )
+    long_ok_d, short_ok_d, _ = regime_filters(falling, risk)
+    assert bool(long_ok_d[-1]) is False
+    assert bool(short_ok_d[-1]) is True
