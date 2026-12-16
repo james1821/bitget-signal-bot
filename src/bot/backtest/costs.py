@@ -26,6 +26,10 @@ class Costs:
     slippage_model: str = "fixed"
     slippage_atr_frac: float = 0.0
     slippage_range_frac: float = 0.0
+    # Fallback funding rate when a perpetual frame has no ``funding_rate``
+    # column. Positive means longs pay shorts. 0 keeps the historic behaviour
+    # of zero funding; it is intended only for spot or legacy comparisons.
+    funding_rate_8h_bps: float = 0.0
 
     def __post_init__(self) -> None:
         if self.slippage_model not in {"fixed", "atr", "range"}:
@@ -38,6 +42,8 @@ class Costs:
         ):
             if not np.isfinite(value) or value < 0:
                 raise ValueError(f"{name} must be finite and non-negative")
+        if not np.isfinite(self.funding_rate_8h_bps):
+            raise ValueError("funding_rate_8h_bps must be finite")
 
     @property
     def fee_rate(self) -> float:

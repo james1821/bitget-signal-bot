@@ -371,6 +371,35 @@ def test_cooldown_bars_are_enforced_after_every_exit(cooldown: int) -> None:
             assert gap_bars >= 1
 
 
+def test_funding_fallback_charges_longs_and_credits_shorts() -> None:
+    frame = atr_bars([100.0] * 30)
+    costs = Costs(
+        taker_fee_bps=0.0,
+        maker_fee_bps=0.0,
+        slippage_bps=0.0,
+        funding_enabled=True,
+        funding_rate_8h_bps=1.0,  # 0.01% per 8h
+    )
+    risk = RiskParams(atr_n=1, stop_atr=100.0, take_profit_atr=0.0, max_holding_bars=16)
+    long_res = run_backtest(
+        frame, _hold(30, LONG), risk=risk, costs=costs, interval_ms=DAY_MS, perp=True
+    )
+    short_res = run_backtest(
+        frame, _hold(30, SHORT), risk=risk, costs=costs, interval_ms=DAY_MS, perp=True
+    )
+    long_trade = long_res.trades.iloc[0]
+    short_trade = short_res.trades.iloc[0]
+    assert float(long_trade["funding_paid"]) > 0
+    assert float(long_trade["funding_r"]) > 0
+    assert float(short_trade["funding_paid"]) < 0
+    assert float(short_trade["funding_r"]) < 0
+    # Spot must never accrue funding even when a fallback rate is configured.
+    spot_res = run_backtest(
+        frame, _hold(30, LONG), risk=risk, costs=costs, interval_ms=DAY_MS, perp=False
+    )
+    assert float(spot_res.trades.iloc[0]["funding_r"]) == 0.0
+
+
 def test_walk_forward_fixed_parameters_mode_runs_every_fold() -> None:
     from bot.validation.walkforward import WalkForwardConfig, walk_forward
 

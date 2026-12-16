@@ -126,3 +126,18 @@ Read before implementing, to avoid duplicating working code:
 
 Tight stops are not merely unprofitable, they are *structurally* unprofitable:
 the cost alone exceeds 1R.
+
+
+## 7. Per-trade cost breakdown (baseline 221 trades)
+
+Full per-trade table: `reports/baseline_cost_breakdown.csv`.
+
+| Component | Mean R/trade | Median R/trade | Total R |
+|---|---:|---:|---:|
+| Fees (`fees_r`) | 0.232 | - | 51.28 |
+| Slippage (`slippage_r`) | 0.193 | - | 42.73 |
+| Funding (`funding_r`) | 0.000 | - | 0.00 |
+| **Total cost** | **0.425** | **0.341** | **94.01** |
+
+`r_multiple = gross_r - fees_r - funding_r` holds to 4.4e-16; `gross_r` already
+contains slippage, so `slippage_r` is not subtracted a second time.

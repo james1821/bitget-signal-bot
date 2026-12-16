@@ -124,9 +124,20 @@ def run_backtest(
     lows = frame["low"].to_numpy(dtype="float64")
     closes = frame["close"].to_numpy(dtype="float64")
     atr_values = atr(frame["high"], frame["low"], frame["close"], risk.atr_n).to_numpy("float64")
-    funding = (
-        funding_series(frame).to_numpy("float64") if perp else np.zeros(len(frame), dtype="float64")
-    )
+    if perp:
+        if "funding_rate" in frame.columns:
+            funding = funding_series(frame).to_numpy("float64")
+        elif costs.funding_rate_8h_bps != 0.0:
+            per_bar_rate = (
+                costs.funding_rate_8h_bps
+                / 10_000.0
+                * (float(interval_ms) / (8.0 * 3_600_000.0))
+            )
+            funding = np.full(len(frame), per_bar_rate, dtype="float64")
+        else:
+            funding = np.zeros(len(frame), dtype="float64")
+    else:
+        funding = np.zeros(len(frame), dtype="float64")
 
     n = len(frame)
     desired = position_series.to_numpy(dtype="int16")
