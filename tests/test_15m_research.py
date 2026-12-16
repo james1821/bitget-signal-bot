@@ -369,3 +369,34 @@ def test_cooldown_bars_are_enforced_after_every_exit(cooldown: int) -> None:
         assert gap_bars >= cooldown
         if cooldown == 0:
             assert gap_bars >= 1
+
+
+def test_walk_forward_fixed_parameters_mode_runs_every_fold() -> None:
+    from bot.validation.walkforward import WalkForwardConfig, walk_forward
+
+    class AlwaysLong(Strategy):
+        name = "test_always_long_fixed"
+
+        @classmethod
+        def param_specs(cls):
+            return ()
+
+        def generate_signals(self, df, *, risk=None):
+            return Signals(pd.Series([LONG] * len(df), dtype="int8"))
+
+    n = 500
+    frame = atr_bars([100.0 + 0.05 * i for i in range(n)], range_width=1.5)
+    candidate = Candidate(AlwaysLong())
+    wf = WalkForwardConfig(
+        train_bars=150,
+        test_bars=100,
+        step_bars=100,
+        min_train_trades=999,
+        fixed_parameters=True,
+    )
+    result = walk_forward(
+        frame, [candidate], interval="1D", costs=ZERO_COST, perp=False, cfg=wf
+    )
+    assert len(result.folds) == 3
+    assert all(f.test_trades >= 1 for f in result.folds)
+    assert all(f.chosen == candidate.key for f in result.folds)

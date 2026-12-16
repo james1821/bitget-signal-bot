@@ -43,6 +43,10 @@ class WalkForwardConfig:
     min_train_trades: int = 20
     # Score used to pick a configuration on the train slice.
     objective: str = "expectancy_r"
+    # When True, no per-fold optimisation happens: the single supplied
+    # candidate is applied unchanged to every test fold. This is the honest
+    # walk-forward mode once parameters have been fixed from a stable plateau.
+    fixed_parameters: bool = False
 
     def __post_init__(self) -> None:
         if self.train_bars < 50 or self.test_bars < 20 or self.step_bars < 1:
@@ -148,66 +152,75 @@ def walk_forward(
         if len(train_slice) < cfg.train_bars:
             continue
 
-        best: CandidateResult | None = None
-        best_score = -np.inf
-
-        for candidate in candidates:
-            warm = warmup_bars(candidate)
-            trimmed = train_slice.iloc[warm:].reset_index(drop=True)
-            if len(trimmed) < 30:
-                trials += 1
-                continue
-            try:
-                result = run_candidate(
-                    trimmed, candidate, interval=interval, costs=costs, perp=perp
-                )
-            except ValueError:
-                trials += 1
-                continue
+        if cfg.fixed_parameters:
+            if len(candidates) != 1:
+                raise ValueError("fixed_parameters requires exactly one candidate")
+            chosen_candidate = candidates[0]
             trials += 1
-            if result.result.metrics.trades < cfg.min_train_trades:
-                continue
-            score = _score(result.result, cfg.objective)
-            if score > best_score:
-                best_score = score
-                best = result
+            train_metrics: dict[str, float] | None = None
+        else:
+            best: CandidateResult | None = None
+            best_score = -np.inf
 
-        if best is None:
-            folds.append(
-                Fold(
-                    index=fold_index,
-                    train_start_ts=int(index["ts"].iloc[train_start]),
-                    train_end_ts=int(index["ts"].iloc[train_end - 1]),
-                    test_start_ts=int(index["ts"].iloc[test_start]),
-                    test_end_ts=int(index["ts"].iloc[test_end - 1]),
-                    chosen=None,
-                    train_metrics=None,
-                    test_trades=0,
-                    test_expectancy_r=0.0,
-                    trials=trials,
+            for candidate in candidates:
+                warm = warmup_bars(candidate)
+                trimmed = train_slice.iloc[warm:].reset_index(drop=True)
+                if len(trimmed) < 30:
+                    trials += 1
+                    continue
+                try:
+                    result = run_candidate(
+                        trimmed, candidate, interval=interval, costs=costs, perp=perp
+                    )
+                except ValueError:
+                    trials += 1
+                    continue
+                trials += 1
+                if result.result.metrics.trades < cfg.min_train_trades:
+                    continue
+                score = _score(result.result, cfg.objective)
+                if score > best_score:
+                    best_score = score
+                    best = result
+
+            if best is None:
+                folds.append(
+                    Fold(
+                        index=fold_index,
+                        train_start_ts=int(index["ts"].iloc[train_start]),
+                        train_end_ts=int(index["ts"].iloc[train_end - 1]),
+                        test_start_ts=int(index["ts"].iloc[test_start]),
+                        test_end_ts=int(index["ts"].iloc[test_end - 1]),
+                        chosen=None,
+                        train_metrics=None,
+                        test_trades=0,
+                        test_expectancy_r=0.0,
+                        trials=trials,
+                    )
                 )
-            )
-            continue
+                continue
+            chosen_candidate = best.candidate
+            train_metrics = best.result.metrics.as_row()
 
         # Test slice includes warm-up from before the test start so indicators are
         # valid immediately; trades are then clipped to the test window.
-        warm = warmup_bars(best.candidate)
+        warm = warmup_bars(chosen_candidate)
         warm_start = max(0, test_start - warm)
         test_slice = index.iloc[warm_start:test_end].reset_index(drop=True)
         if len(test_slice) < 30:
             continue
 
         test_result = run_candidate(
-            test_slice, best.candidate, interval=interval, costs=costs, perp=perp
+            test_slice, chosen_candidate, interval=interval, costs=costs, perp=perp
         )
         trades = test_result.result.trades
         test_start_ts = int(index["ts"].iloc[test_start])
         if not trades.empty:
             trades = trades[trades["entry_ts"] >= test_start_ts].copy()
             trades["fold"] = fold_index
-            trades["strategy"] = best.candidate.strategy.name
+            trades["strategy"] = chosen_candidate.strategy.name
             trades["params"] = ",".join(
-                f"{k}={v}" for k, v in sorted(best.candidate.strategy.params.items())
+                f"{k}={v}" for k, v in sorted(chosen_candidate.strategy.params.items())
             )
             if regime_lookup is not None:
                 trades["regime"] = (
@@ -228,12 +241,12 @@ def walk_forward(
                 train_end_ts=int(index["ts"].iloc[train_end - 1]),
                 test_start_ts=test_start_ts,
                 test_end_ts=int(index["ts"].iloc[test_end - 1]),
-                chosen=best.candidate.key,
-                train_metrics=best.result.metrics.as_row(),
+                chosen=chosen_candidate.key,
+                train_metrics=train_metrics,
                 test_trades=len(trades),
                 test_expectancy_r=float(test_r.mean()) if test_r.size else 0.0,
                 trials=trials,
-                chosen_candidate=best.candidate,
+                chosen_candidate=chosen_candidate,
             )
         )
 
