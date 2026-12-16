@@ -1,0 +1,6023 @@
+{
+  "meta": {
+    "market": "SPOT",
+    "symbol": "BTCUSDT",
+    "dev_start": "2024-12-04 09:30:00+00:00",
+    "dev_end": "2026-09-05 09:00:00+00:00",
+    "holdout_start_15m": "2026-09-05 09:15:00+00:00",
+    "holdout_end_15m": "2026-12-04 09:15:00+00:00",
+    "dev_bars": 61439,
+    "holdout_bars": 8641,
+    "final_timeframe": "1H",
+    "final_variant": "trail_atr_2",
+    "final_dev_start": "2018-07-24 17:00:00+00:00",
+    "final_dev_end": "2026-09-11 13:00:00+00:00",
+    "final_holdout_start": "2026-09-11 14:00:00+00:00",
+    "final_holdout_end": "2026-12-10 14:00:00+00:00",
+    "final_dev_bars": 71301,
+    "final_holdout_bars": 2161,
+    "min_trades": 150
+  },
+  "variants_15m": [
+    {
+      "name": "baseline_full_reopt_original",
+      "metrics": {
+        "trades": 221,
+        "net_r": -85.71,
+        "avg_r": -0.3878,
+        "win_rate": 0.2217,
+        "profit_factor": 0.375,
+        "max_dd_r": 86.46,
+        "avg_cost_r": 0.4254,
+        "folds_positive": 1,
+        "fold_count": 9,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 22,
+            "net_r": -9.448,
+            "expectancy_r": -0.4294
+          },
+          {
+            "fold": 1,
+            "trades": 26,
+            "net_r": -7.753,
+            "expectancy_r": -0.2982
+          },
+          {
+            "fold": 2,
+            "trades": 22,
+            "net_r": -5.49,
+            "expectancy_r": -0.2496
+          },
+          {
+            "fold": 3,
+            "trades": 24,
+            "net_r": -12.347,
+            "expectancy_r": -0.5145
+          },
+          {
+            "fold": 4,
+            "trades": 18,
+            "net_r": 1.293,
+            "expectancy_r": 0.0718
+          },
+          {
+            "fold": 5,
+            "trades": 16,
+            "net_r": -3.931,
+            "expectancy_r": -0.2457
+          },
+          {
+            "fold": 6,
+            "trades": 18,
+            "net_r": -1.656,
+            "expectancy_r": -0.092
+          },
+          {
+            "fold": 7,
+            "trades": 29,
+            "net_r": -19.335,
+            "expectancy_r": -0.6667
+          },
+          {
+            "fold": 8,
+            "trades": 46,
+            "net_r": -27.037,
+            "expectancy_r": -0.5878
+          }
+        ],
+        "exit_reasons": {
+          "signal": 184,
+          "stop": 37
+        },
+        "regimes": {
+          "": 221
+        },
+        "long": 111,
+        "short": 110
+      }
+    },
+    {
+      "name": "baseline_dev_reopt",
+      "metrics": {
+        "trades": 146,
+        "net_r": -39.33,
+        "avg_r": -0.2694,
+        "win_rate": 0.2466,
+        "profit_factor": 0.523,
+        "max_dd_r": 40.19,
+        "avg_cost_r": 0.4038,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 22,
+            "net_r": -9.448,
+            "expectancy_r": -0.4294
+          },
+          {
+            "fold": 1,
+            "trades": 26,
+            "net_r": -7.753,
+            "expectancy_r": -0.2982
+          },
+          {
+            "fold": 2,
+            "trades": 22,
+            "net_r": -5.49,
+            "expectancy_r": -0.2496
+          },
+          {
+            "fold": 3,
+            "trades": 24,
+            "net_r": -12.347,
+            "expectancy_r": -0.5145
+          },
+          {
+            "fold": 4,
+            "trades": 18,
+            "net_r": 1.293,
+            "expectancy_r": 0.0718
+          },
+          {
+            "fold": 5,
+            "trades": 16,
+            "net_r": -3.931,
+            "expectancy_r": -0.2457
+          },
+          {
+            "fold": 6,
+            "trades": 18,
+            "net_r": -1.656,
+            "expectancy_r": -0.092
+          }
+        ],
+        "exit_reasons": {
+          "signal": 125,
+          "stop": 21
+        },
+        "regimes": {
+          "bear": 64,
+          "bull": 56,
+          "sideways": 26
+        },
+        "long": 74,
+        "short": 72
+      }
+    },
+    {
+      "name": "baseline_old_long_short",
+      "metrics": {
+        "trades": 161,
+        "net_r": -48.19,
+        "avg_r": -0.2993,
+        "win_rate": 0.236,
+        "profit_factor": 0.505,
+        "max_dd_r": 48.66,
+        "avg_cost_r": 0.4261,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 20,
+            "net_r": -7.15,
+            "expectancy_r": -0.3575
+          },
+          {
+            "fold": 1,
+            "trades": 26,
+            "net_r": -10.013,
+            "expectancy_r": -0.3851
+          },
+          {
+            "fold": 2,
+            "trades": 30,
+            "net_r": -7.517,
+            "expectancy_r": -0.2506
+          },
+          {
+            "fold": 3,
+            "trades": 26,
+            "net_r": -14.397,
+            "expectancy_r": -0.5537
+          },
+          {
+            "fold": 4,
+            "trades": 21,
+            "net_r": 0.637,
+            "expectancy_r": 0.0304
+          },
+          {
+            "fold": 5,
+            "trades": 16,
+            "net_r": -4.114,
+            "expectancy_r": -0.2572
+          },
+          {
+            "fold": 6,
+            "trades": 22,
+            "net_r": -5.637,
+            "expectancy_r": -0.2562
+          }
+        ],
+        "exit_reasons": {
+          "signal": 133,
+          "stop": 28
+        },
+        "regimes": {
+          "bear": 70,
+          "bull": 64,
+          "sideways": 27
+        },
+        "long": 82,
+        "short": 79
+      }
+    },
+    {
+      "name": "spot_long_only",
+      "metrics": {
+        "trades": 82,
+        "net_r": -17.82,
+        "avg_r": -0.2174,
+        "win_rate": 0.2561,
+        "profit_factor": 0.601,
+        "max_dd_r": 21.6,
+        "avg_cost_r": 0.3882,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 9,
+            "net_r": 1.979,
+            "expectancy_r": 0.2199
+          },
+          {
+            "fold": 1,
+            "trades": 12,
+            "net_r": -8.865,
+            "expectancy_r": -0.7387
+          },
+          {
+            "fold": 2,
+            "trades": 15,
+            "net_r": -0.854,
+            "expectancy_r": -0.0569
+          },
+          {
+            "fold": 3,
+            "trades": 10,
+            "net_r": -4.551,
+            "expectancy_r": -0.4551
+          },
+          {
+            "fold": 4,
+            "trades": 12,
+            "net_r": -2.569,
+            "expectancy_r": -0.2141
+          },
+          {
+            "fold": 5,
+            "trades": 11,
+            "net_r": -0.7,
+            "expectancy_r": -0.0637
+          },
+          {
+            "fold": 6,
+            "trades": 13,
+            "net_r": -2.264,
+            "expectancy_r": -0.1742
+          }
+        ],
+        "exit_reasons": {
+          "signal": 69,
+          "stop": 13
+        },
+        "regimes": {
+          "bull": 62,
+          "sideways": 14,
+          "bear": 6
+        },
+        "long": 82,
+        "short": 0
+      }
+    },
+    {
+      "name": "cost_gate_max_0.15",
+      "metrics": {
+        "trades": 5,
+        "net_r": -1.4,
+        "avg_r": -0.2807,
+        "win_rate": 0.0,
+        "profit_factor": 0.0,
+        "max_dd_r": 1.4,
+        "avg_cost_r": 0.1178,
+        "folds_positive": 0,
+        "fold_count": 3,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 1,
+            "net_r": -0.555,
+            "expectancy_r": -0.5554
+          },
+          {
+            "fold": 4,
+            "trades": 3,
+            "net_r": -0.716,
+            "expectancy_r": -0.2387
+          },
+          {
+            "fold": 6,
+            "trades": 1,
+            "net_r": -0.132,
+            "expectancy_r": -0.1318
+          }
+        ],
+        "exit_reasons": {
+          "signal": 5
+        },
+        "regimes": {
+          "bull": 4,
+          "sideways": 1
+        },
+        "long": 5,
+        "short": 0
+      }
+    },
+    {
+      "name": "min_stop_pct_0.0044",
+      "metrics": {
+        "trades": 71,
+        "net_r": -18.03,
+        "avg_r": -0.2539,
+        "win_rate": 0.2254,
+        "profit_factor": 0.524,
+        "max_dd_r": 20.47,
+        "avg_cost_r": 0.3112,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 8,
+            "net_r": 0.392,
+            "expectancy_r": 0.049
+          },
+          {
+            "fold": 1,
+            "trades": 7,
+            "net_r": -5.335,
+            "expectancy_r": -0.7621
+          },
+          {
+            "fold": 2,
+            "trades": 15,
+            "net_r": -0.854,
+            "expectancy_r": -0.0569
+          },
+          {
+            "fold": 3,
+            "trades": 8,
+            "net_r": -7.252,
+            "expectancy_r": -0.9065
+          },
+          {
+            "fold": 4,
+            "trades": 12,
+            "net_r": -2.569,
+            "expectancy_r": -0.2141
+          },
+          {
+            "fold": 5,
+            "trades": 10,
+            "net_r": -1.33,
+            "expectancy_r": -0.133
+          },
+          {
+            "fold": 6,
+            "trades": 11,
+            "net_r": -1.082,
+            "expectancy_r": -0.0983
+          }
+        ],
+        "exit_reasons": {
+          "signal": 59,
+          "stop": 12
+        },
+        "regimes": {
+          "bull": 55,
+          "sideways": 12,
+          "bear": 4
+        },
+        "long": 71,
+        "short": 0
+      }
+    },
+    {
+      "name": "min_stop_atr_1.0",
+      "metrics": {
+        "trades": 82,
+        "net_r": -17.21,
+        "avg_r": -0.2098,
+        "win_rate": 0.2561,
+        "profit_factor": 0.609,
+        "max_dd_r": 20.98,
+        "avg_cost_r": 0.381,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 9,
+            "net_r": 1.979,
+            "expectancy_r": 0.2199
+          },
+          {
+            "fold": 1,
+            "trades": 12,
+            "net_r": -8.865,
+            "expectancy_r": -0.7387
+          },
+          {
+            "fold": 2,
+            "trades": 15,
+            "net_r": -0.854,
+            "expectancy_r": -0.0569
+          },
+          {
+            "fold": 3,
+            "trades": 10,
+            "net_r": -3.934,
+            "expectancy_r": -0.3934
+          },
+          {
+            "fold": 4,
+            "trades": 12,
+            "net_r": -2.569,
+            "expectancy_r": -0.2141
+          },
+          {
+            "fold": 5,
+            "trades": 11,
+            "net_r": -0.7,
+            "expectancy_r": -0.0637
+          },
+          {
+            "fold": 6,
+            "trades": 13,
+            "net_r": -2.264,
+            "expectancy_r": -0.1742
+          }
+        ],
+        "exit_reasons": {
+          "signal": 69,
+          "stop": 13
+        },
+        "regimes": {
+          "bull": 62,
+          "sideways": 14,
+          "bear": 6
+        },
+        "long": 82,
+        "short": 0
+      }
+    },
+    {
+      "name": "min_hold_bars_4",
+      "metrics": {
+        "trades": 82,
+        "net_r": -15.06,
+        "avg_r": -0.1836,
+        "win_rate": 0.2927,
+        "profit_factor": 0.653,
+        "max_dd_r": 18.84,
+        "avg_cost_r": 0.3883,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 9,
+            "net_r": 1.979,
+            "expectancy_r": 0.2199
+          },
+          {
+            "fold": 1,
+            "trades": 12,
+            "net_r": -6.846,
+            "expectancy_r": -0.5705
+          },
+          {
+            "fold": 2,
+            "trades": 15,
+            "net_r": -0.854,
+            "expectancy_r": -0.0569
+          },
+          {
+            "fold": 3,
+            "trades": 10,
+            "net_r": -2.825,
+            "expectancy_r": -0.2825
+          },
+          {
+            "fold": 4,
+            "trades": 12,
+            "net_r": -2.569,
+            "expectancy_r": -0.2141
+          },
+          {
+            "fold": 5,
+            "trades": 11,
+            "net_r": -1.047,
+            "expectancy_r": -0.0952
+          },
+          {
+            "fold": 6,
+            "trades": 13,
+            "net_r": -2.895,
+            "expectancy_r": -0.2227
+          }
+        ],
+        "exit_reasons": {
+          "signal": 68,
+          "stop": 14
+        },
+        "regimes": {
+          "bull": 62,
+          "sideways": 14,
+          "bear": 6
+        },
+        "long": 82,
+        "short": 0
+      }
+    },
+    {
+      "name": "min_hold_bars_8",
+      "metrics": {
+        "trades": 82,
+        "net_r": -15.74,
+        "avg_r": -0.192,
+        "win_rate": 0.2805,
+        "profit_factor": 0.657,
+        "max_dd_r": 19.92,
+        "avg_cost_r": 0.3883,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 9,
+            "net_r": 1.515,
+            "expectancy_r": 0.1683
+          },
+          {
+            "fold": 1,
+            "trades": 12,
+            "net_r": -4.279,
+            "expectancy_r": -0.3566
+          },
+          {
+            "fold": 2,
+            "trades": 15,
+            "net_r": -0.118,
+            "expectancy_r": -0.0079
+          },
+          {
+            "fold": 3,
+            "trades": 10,
+            "net_r": -5.694,
+            "expectancy_r": -0.5694
+          },
+          {
+            "fold": 4,
+            "trades": 12,
+            "net_r": -3.758,
+            "expectancy_r": -0.3132
+          },
+          {
+            "fold": 5,
+            "trades": 11,
+            "net_r": -0.869,
+            "expectancy_r": -0.079
+          },
+          {
+            "fold": 6,
+            "trades": 13,
+            "net_r": -2.54,
+            "expectancy_r": -0.1954
+          }
+        ],
+        "exit_reasons": {
+          "signal": 62,
+          "stop": 20
+        },
+        "regimes": {
+          "bull": 62,
+          "sideways": 14,
+          "bear": 6
+        },
+        "long": 82,
+        "short": 0
+      }
+    },
+    {
+      "name": "trail_atr_2",
+      "metrics": {
+        "trades": 108,
+        "net_r": -31.78,
+        "avg_r": -0.2943,
+        "win_rate": 0.2685,
+        "profit_factor": 0.478,
+        "max_dd_r": 34.99,
+        "avg_cost_r": 0.3914,
+        "folds_positive": 0,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 13,
+            "net_r": -1.052,
+            "expectancy_r": -0.0809
+          },
+          {
+            "fold": 1,
+            "trades": 13,
+            "net_r": -6.885,
+            "expectancy_r": -0.5296
+          },
+          {
+            "fold": 2,
+            "trades": 19,
+            "net_r": -2.347,
+            "expectancy_r": -0.1235
+          },
+          {
+            "fold": 3,
+            "trades": 15,
+            "net_r": -8.117,
+            "expectancy_r": -0.5411
+          },
+          {
+            "fold": 4,
+            "trades": 17,
+            "net_r": -5.101,
+            "expectancy_r": -0.3001
+          },
+          {
+            "fold": 5,
+            "trades": 19,
+            "net_r": -4.986,
+            "expectancy_r": -0.2624
+          },
+          {
+            "fold": 6,
+            "trades": 12,
+            "net_r": -3.298,
+            "expectancy_r": -0.2748
+          }
+        ],
+        "exit_reasons": {
+          "trail": 102,
+          "stop": 6
+        },
+        "regimes": {
+          "bull": 85,
+          "sideways": 17,
+          "bear": 6
+        },
+        "long": 108,
+        "short": 0
+      }
+    },
+    {
+      "name": "trail_atr_3",
+      "metrics": {
+        "trades": 88,
+        "net_r": -34.18,
+        "avg_r": -0.3884,
+        "win_rate": 0.3182,
+        "profit_factor": 0.41,
+        "max_dd_r": 35.09,
+        "avg_cost_r": 0.3905,
+        "folds_positive": 0,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 12,
+            "net_r": -0.896,
+            "expectancy_r": -0.0747
+          },
+          {
+            "fold": 1,
+            "trades": 12,
+            "net_r": -6.367,
+            "expectancy_r": -0.5305
+          },
+          {
+            "fold": 2,
+            "trades": 18,
+            "net_r": -4.099,
+            "expectancy_r": -0.2277
+          },
+          {
+            "fold": 3,
+            "trades": 11,
+            "net_r": -8.217,
+            "expectancy_r": -0.747
+          },
+          {
+            "fold": 4,
+            "trades": 9,
+            "net_r": -3.628,
+            "expectancy_r": -0.4031
+          },
+          {
+            "fold": 5,
+            "trades": 15,
+            "net_r": -5.926,
+            "expectancy_r": -0.3951
+          },
+          {
+            "fold": 6,
+            "trades": 11,
+            "net_r": -5.044,
+            "expectancy_r": -0.4585
+          }
+        ],
+        "exit_reasons": {
+          "trail": 66,
+          "stop": 22
+        },
+        "regimes": {
+          "bull": 70,
+          "sideways": 13,
+          "bear": 5
+        },
+        "long": 88,
+        "short": 0
+      }
+    },
+    {
+      "name": "limit_entry_timeout_8",
+      "metrics": {
+        "trades": 20,
+        "net_r": -4.18,
+        "avg_r": -0.209,
+        "win_rate": 0.35,
+        "profit_factor": 0.373,
+        "max_dd_r": 4.18,
+        "avg_cost_r": 0.2195,
+        "folds_positive": 1,
+        "fold_count": 6,
+        "per_fold": [
+          {
+            "fold": 1,
+            "trades": 4,
+            "net_r": -1.703,
+            "expectancy_r": -0.4258
+          },
+          {
+            "fold": 2,
+            "trades": 3,
+            "net_r": 1.578,
+            "expectancy_r": 0.526
+          },
+          {
+            "fold": 3,
+            "trades": 3,
+            "net_r": -1.875,
+            "expectancy_r": -0.6249
+          },
+          {
+            "fold": 4,
+            "trades": 4,
+            "net_r": -0.901,
+            "expectancy_r": -0.2252
+          },
+          {
+            "fold": 5,
+            "trades": 3,
+            "net_r": -0.302,
+            "expectancy_r": -0.1005
+          },
+          {
+            "fold": 6,
+            "trades": 3,
+            "net_r": -0.977,
+            "expectancy_r": -0.3258
+          }
+        ],
+        "exit_reasons": {
+          "signal": 19,
+          "stop": 1
+        },
+        "regimes": {
+          "bull": 13,
+          "sideways": 5,
+          "bear": 2
+        },
+        "long": 20,
+        "short": 0
+      }
+    },
+    {
+      "name": "limit_entry_timeout_4",
+      "metrics": {
+        "trades": 15,
+        "net_r": -2.39,
+        "avg_r": -0.1593,
+        "win_rate": 0.4,
+        "profit_factor": 0.492,
+        "max_dd_r": 2.53,
+        "avg_cost_r": 0.225,
+        "folds_positive": 2,
+        "fold_count": 6,
+        "per_fold": [
+          {
+            "fold": 1,
+            "trades": 4,
+            "net_r": -1.703,
+            "expectancy_r": -0.4258
+          },
+          {
+            "fold": 2,
+            "trades": 2,
+            "net_r": 1.842,
+            "expectancy_r": 0.9209
+          },
+          {
+            "fold": 3,
+            "trades": 3,
+            "net_r": -1.875,
+            "expectancy_r": -0.6249
+          },
+          {
+            "fold": 4,
+            "trades": 2,
+            "net_r": 0.35,
+            "expectancy_r": 0.1752
+          },
+          {
+            "fold": 5,
+            "trades": 2,
+            "net_r": -0.465,
+            "expectancy_r": -0.2323
+          },
+          {
+            "fold": 6,
+            "trades": 2,
+            "net_r": -0.539,
+            "expectancy_r": -0.2697
+          }
+        ],
+        "exit_reasons": {
+          "signal": 14,
+          "stop": 1
+        },
+        "regimes": {
+          "bull": 11,
+          "bear": 2,
+          "sideways": 2
+        },
+        "long": 15,
+        "short": 0
+      }
+    },
+    {
+      "name": "slippage_atr_0.20",
+      "metrics": {
+        "trades": 82,
+        "net_r": -18.25,
+        "avg_r": -0.2225,
+        "win_rate": 0.2561,
+        "profit_factor": 0.594,
+        "max_dd_r": 22.33,
+        "avg_cost_r": 0.3929,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 9,
+            "net_r": 2.245,
+            "expectancy_r": 0.2495
+          },
+          {
+            "fold": 1,
+            "trades": 12,
+            "net_r": -8.183,
+            "expectancy_r": -0.6819
+          },
+          {
+            "fold": 2,
+            "trades": 15,
+            "net_r": -1.389,
+            "expectancy_r": -0.0926
+          },
+          {
+            "fold": 3,
+            "trades": 10,
+            "net_r": -4.467,
+            "expectancy_r": -0.4467
+          },
+          {
+            "fold": 4,
+            "trades": 12,
+            "net_r": -3.312,
+            "expectancy_r": -0.276
+          },
+          {
+            "fold": 5,
+            "trades": 11,
+            "net_r": -0.765,
+            "expectancy_r": -0.0696
+          },
+          {
+            "fold": 6,
+            "trades": 13,
+            "net_r": -2.377,
+            "expectancy_r": -0.1829
+          }
+        ],
+        "exit_reasons": {
+          "signal": 69,
+          "stop": 13
+        },
+        "regimes": {
+          "bull": 62,
+          "sideways": 14,
+          "bear": 6
+        },
+        "long": 82,
+        "short": 0
+      }
+    },
+    {
+      "name": "regime_htf_4h_ema20",
+      "metrics": {
+        "trades": 80,
+        "net_r": -16.08,
+        "avg_r": -0.2011,
+        "win_rate": 0.2625,
+        "profit_factor": 0.625,
+        "max_dd_r": 19.86,
+        "avg_cost_r": 0.3925,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 9,
+            "net_r": 1.979,
+            "expectancy_r": 0.2199
+          },
+          {
+            "fold": 1,
+            "trades": 11,
+            "net_r": -8.189,
+            "expectancy_r": -0.7445
+          },
+          {
+            "fold": 2,
+            "trades": 15,
+            "net_r": -0.854,
+            "expectancy_r": -0.0569
+          },
+          {
+            "fold": 3,
+            "trades": 10,
+            "net_r": -4.551,
+            "expectancy_r": -0.4551
+          },
+          {
+            "fold": 4,
+            "trades": 11,
+            "net_r": -1.378,
+            "expectancy_r": -0.1253
+          },
+          {
+            "fold": 5,
+            "trades": 11,
+            "net_r": -0.827,
+            "expectancy_r": -0.0752
+          },
+          {
+            "fold": 6,
+            "trades": 13,
+            "net_r": -2.264,
+            "expectancy_r": -0.1742
+          }
+        ],
+        "exit_reasons": {
+          "signal": 68,
+          "stop": 12
+        },
+        "regimes": {
+          "bull": 61,
+          "sideways": 13,
+          "bear": 6
+        },
+        "long": 80,
+        "short": 0
+      }
+    },
+    {
+      "name": "min_vol_pct_0.002",
+      "metrics": {
+        "trades": 64,
+        "net_r": -9.91,
+        "avg_r": -0.1549,
+        "win_rate": 0.25,
+        "profit_factor": 0.688,
+        "max_dd_r": 14.92,
+        "avg_cost_r": 0.3012,
+        "folds_positive": 3,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 6,
+            "net_r": 0.006,
+            "expectancy_r": 0.0009
+          },
+          {
+            "fold": 1,
+            "trades": 7,
+            "net_r": -2.356,
+            "expectancy_r": -0.3366
+          },
+          {
+            "fold": 2,
+            "trades": 15,
+            "net_r": -0.854,
+            "expectancy_r": -0.0569
+          },
+          {
+            "fold": 3,
+            "trades": 6,
+            "net_r": -4.787,
+            "expectancy_r": -0.7978
+          },
+          {
+            "fold": 4,
+            "trades": 12,
+            "net_r": -2.569,
+            "expectancy_r": -0.2141
+          },
+          {
+            "fold": 5,
+            "trades": 8,
+            "net_r": 0.358,
+            "expectancy_r": 0.0448
+          },
+          {
+            "fold": 6,
+            "trades": 10,
+            "net_r": 0.287,
+            "expectancy_r": 0.0287
+          }
+        ],
+        "exit_reasons": {
+          "signal": 54,
+          "stop": 10
+        },
+        "regimes": {
+          "bull": 50,
+          "sideways": 11,
+          "bear": 3
+        },
+        "long": 64,
+        "short": 0
+      }
+    },
+    {
+      "name": "regime_htf_plus_min_vol",
+      "metrics": {
+        "trades": 62,
+        "net_r": -8.18,
+        "avg_r": -0.1319,
+        "win_rate": 0.2581,
+        "profit_factor": 0.728,
+        "max_dd_r": 13.05,
+        "avg_cost_r": 0.3039,
+        "folds_positive": 3,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 6,
+            "net_r": 0.006,
+            "expectancy_r": 0.0009
+          },
+          {
+            "fold": 1,
+            "trades": 6,
+            "net_r": -1.681,
+            "expectancy_r": -0.2801
+          },
+          {
+            "fold": 2,
+            "trades": 15,
+            "net_r": -0.854,
+            "expectancy_r": -0.0569
+          },
+          {
+            "fold": 3,
+            "trades": 6,
+            "net_r": -4.787,
+            "expectancy_r": -0.7978
+          },
+          {
+            "fold": 4,
+            "trades": 11,
+            "net_r": -1.378,
+            "expectancy_r": -0.1253
+          },
+          {
+            "fold": 5,
+            "trades": 8,
+            "net_r": 0.232,
+            "expectancy_r": 0.0289
+          },
+          {
+            "fold": 6,
+            "trades": 10,
+            "net_r": 0.287,
+            "expectancy_r": 0.0287
+          }
+        ],
+        "exit_reasons": {
+          "signal": 53,
+          "stop": 9
+        },
+        "regimes": {
+          "bull": 49,
+          "sideways": 10,
+          "bear": 3
+        },
+        "long": 62,
+        "short": 0
+      }
+    },
+    {
+      "name": "cooldown_bars_4",
+      "metrics": {
+        "trades": 76,
+        "net_r": -15.32,
+        "avg_r": -0.2016,
+        "win_rate": 0.2632,
+        "profit_factor": 0.632,
+        "max_dd_r": 19.72,
+        "avg_cost_r": 0.383,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 9,
+            "net_r": 1.979,
+            "expectancy_r": 0.2199
+          },
+          {
+            "fold": 1,
+            "trades": 10,
+            "net_r": -7.452,
+            "expectancy_r": -0.7452
+          },
+          {
+            "fold": 2,
+            "trades": 15,
+            "net_r": -2.291,
+            "expectancy_r": -0.1528
+          },
+          {
+            "fold": 3,
+            "trades": 8,
+            "net_r": -3.055,
+            "expectancy_r": -0.3819
+          },
+          {
+            "fold": 4,
+            "trades": 12,
+            "net_r": -2.569,
+            "expectancy_r": -0.2141
+          },
+          {
+            "fold": 5,
+            "trades": 10,
+            "net_r": -0.491,
+            "expectancy_r": -0.0491
+          },
+          {
+            "fold": 6,
+            "trades": 12,
+            "net_r": -1.441,
+            "expectancy_r": -0.1201
+          }
+        ],
+        "exit_reasons": {
+          "signal": 63,
+          "stop": 13
+        },
+        "regimes": {
+          "bull": 58,
+          "sideways": 14,
+          "bear": 4
+        },
+        "long": 76,
+        "short": 0
+      }
+    },
+    {
+      "name": "cooldown_bars_8",
+      "metrics": {
+        "trades": 75,
+        "net_r": -13.08,
+        "avg_r": -0.1744,
+        "win_rate": 0.28,
+        "profit_factor": 0.674,
+        "max_dd_r": 17.81,
+        "avg_cost_r": 0.3916,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 9,
+            "net_r": 1.979,
+            "expectancy_r": 0.2199
+          },
+          {
+            "fold": 1,
+            "trades": 10,
+            "net_r": -7.452,
+            "expectancy_r": -0.7452
+          },
+          {
+            "fold": 2,
+            "trades": 14,
+            "net_r": -0.64,
+            "expectancy_r": -0.0457
+          },
+          {
+            "fold": 3,
+            "trades": 8,
+            "net_r": -3.587,
+            "expectancy_r": -0.4484
+          },
+          {
+            "fold": 4,
+            "trades": 12,
+            "net_r": -1.583,
+            "expectancy_r": -0.1319
+          },
+          {
+            "fold": 5,
+            "trades": 10,
+            "net_r": -0.491,
+            "expectancy_r": -0.0491
+          },
+          {
+            "fold": 6,
+            "trades": 12,
+            "net_r": -1.308,
+            "expectancy_r": -0.109
+          }
+        ],
+        "exit_reasons": {
+          "signal": 63,
+          "stop": 12
+        },
+        "regimes": {
+          "bull": 58,
+          "sideways": 13,
+          "bear": 4
+        },
+        "long": 75,
+        "short": 0
+      }
+    },
+    {
+      "name": "cooldown_bars_16",
+      "metrics": {
+        "trades": 69,
+        "net_r": -13.07,
+        "avg_r": -0.1894,
+        "win_rate": 0.2899,
+        "profit_factor": 0.653,
+        "max_dd_r": 19.61,
+        "avg_cost_r": 0.3949,
+        "folds_positive": 2,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 9,
+            "net_r": 2.848,
+            "expectancy_r": 0.3165
+          },
+          {
+            "fold": 1,
+            "trades": 10,
+            "net_r": -7.452,
+            "expectancy_r": -0.7452
+          },
+          {
+            "fold": 2,
+            "trades": 13,
+            "net_r": -3.862,
+            "expectancy_r": -0.2971
+          },
+          {
+            "fold": 3,
+            "trades": 7,
+            "net_r": -2.473,
+            "expectancy_r": -0.3533
+          },
+          {
+            "fold": 4,
+            "trades": 10,
+            "net_r": -1.469,
+            "expectancy_r": -0.1469
+          },
+          {
+            "fold": 5,
+            "trades": 9,
+            "net_r": 0.322,
+            "expectancy_r": 0.0358
+          },
+          {
+            "fold": 6,
+            "trades": 11,
+            "net_r": -0.979,
+            "expectancy_r": -0.089
+          }
+        ],
+        "exit_reasons": {
+          "signal": 57,
+          "stop": 12
+        },
+        "regimes": {
+          "bull": 53,
+          "sideways": 13,
+          "bear": 3
+        },
+        "long": 69,
+        "short": 0
+      }
+    },
+    {
+      "name": "cost_gate_plus_min_hold4",
+      "metrics": {
+        "trades": 5,
+        "net_r": -1.4,
+        "avg_r": -0.2807,
+        "win_rate": 0.0,
+        "profit_factor": 0.0,
+        "max_dd_r": 1.4,
+        "avg_cost_r": 0.1178,
+        "folds_positive": 0,
+        "fold_count": 3,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 1,
+            "net_r": -0.555,
+            "expectancy_r": -0.5554
+          },
+          {
+            "fold": 4,
+            "trades": 3,
+            "net_r": -0.716,
+            "expectancy_r": -0.2387
+          },
+          {
+            "fold": 6,
+            "trades": 1,
+            "net_r": -0.132,
+            "expectancy_r": -0.1318
+          }
+        ],
+        "exit_reasons": {
+          "signal": 5
+        },
+        "regimes": {
+          "bull": 4,
+          "sideways": 1
+        },
+        "long": 5,
+        "short": 0
+      }
+    },
+    {
+      "name": "cost_gate_plus_cooldown4",
+      "metrics": {
+        "trades": 5,
+        "net_r": -1.4,
+        "avg_r": -0.2807,
+        "win_rate": 0.0,
+        "profit_factor": 0.0,
+        "max_dd_r": 1.4,
+        "avg_cost_r": 0.1178,
+        "folds_positive": 0,
+        "fold_count": 3,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 1,
+            "net_r": -0.555,
+            "expectancy_r": -0.5554
+          },
+          {
+            "fold": 4,
+            "trades": 3,
+            "net_r": -0.716,
+            "expectancy_r": -0.2387
+          },
+          {
+            "fold": 6,
+            "trades": 1,
+            "net_r": -0.132,
+            "expectancy_r": -0.1318
+          }
+        ],
+        "exit_reasons": {
+          "signal": 5
+        },
+        "regimes": {
+          "bull": 4,
+          "sideways": 1
+        },
+        "long": 5,
+        "short": 0
+      }
+    },
+    {
+      "name": "cost_gate_minhold4_cooldown4",
+      "metrics": {
+        "trades": 5,
+        "net_r": -1.4,
+        "avg_r": -0.2807,
+        "win_rate": 0.0,
+        "profit_factor": 0.0,
+        "max_dd_r": 1.4,
+        "avg_cost_r": 0.1178,
+        "folds_positive": 0,
+        "fold_count": 3,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 1,
+            "net_r": -0.555,
+            "expectancy_r": -0.5554
+          },
+          {
+            "fold": 4,
+            "trades": 3,
+            "net_r": -0.716,
+            "expectancy_r": -0.2387
+          },
+          {
+            "fold": 6,
+            "trades": 1,
+            "net_r": -0.132,
+            "expectancy_r": -0.1318
+          }
+        ],
+        "exit_reasons": {
+          "signal": 5
+        },
+        "regimes": {
+          "bull": 4,
+          "sideways": 1
+        },
+        "long": 5,
+        "short": 0
+      }
+    }
+  ],
+  "timeframes": [
+    {
+      "timeframe": "15m",
+      "name": "baseline_old_long_short",
+      "metrics": {
+        "trades": 161,
+        "net_r": -48.19,
+        "avg_r": -0.2993,
+        "win_rate": 0.236,
+        "profit_factor": 0.505,
+        "max_dd_r": 48.66,
+        "avg_cost_r": 0.4261,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 20,
+            "net_r": -7.15,
+            "expectancy_r": -0.3575
+          },
+          {
+            "fold": 1,
+            "trades": 26,
+            "net_r": -10.013,
+            "expectancy_r": -0.3851
+          },
+          {
+            "fold": 2,
+            "trades": 30,
+            "net_r": -7.517,
+            "expectancy_r": -0.2506
+          },
+          {
+            "fold": 3,
+            "trades": 26,
+            "net_r": -14.397,
+            "expectancy_r": -0.5537
+          },
+          {
+            "fold": 4,
+            "trades": 21,
+            "net_r": 0.637,
+            "expectancy_r": 0.0304
+          },
+          {
+            "fold": 5,
+            "trades": 16,
+            "net_r": -4.114,
+            "expectancy_r": -0.2572
+          },
+          {
+            "fold": 6,
+            "trades": 22,
+            "net_r": -5.637,
+            "expectancy_r": -0.2562
+          }
+        ],
+        "exit_reasons": {
+          "signal": 133,
+          "stop": 28
+        },
+        "regimes": {
+          "bear": 70,
+          "bull": 64,
+          "sideways": 27
+        },
+        "long": 82,
+        "short": 79
+      }
+    },
+    {
+      "timeframe": "15m",
+      "name": "spot_long_only",
+      "metrics": {
+        "trades": 82,
+        "net_r": -17.82,
+        "avg_r": -0.2174,
+        "win_rate": 0.2561,
+        "profit_factor": 0.601,
+        "max_dd_r": 21.6,
+        "avg_cost_r": 0.3882,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 9,
+            "net_r": 1.979,
+            "expectancy_r": 0.2199
+          },
+          {
+            "fold": 1,
+            "trades": 12,
+            "net_r": -8.865,
+            "expectancy_r": -0.7387
+          },
+          {
+            "fold": 2,
+            "trades": 15,
+            "net_r": -0.854,
+            "expectancy_r": -0.0569
+          },
+          {
+            "fold": 3,
+            "trades": 10,
+            "net_r": -4.551,
+            "expectancy_r": -0.4551
+          },
+          {
+            "fold": 4,
+            "trades": 12,
+            "net_r": -2.569,
+            "expectancy_r": -0.2141
+          },
+          {
+            "fold": 5,
+            "trades": 11,
+            "net_r": -0.7,
+            "expectancy_r": -0.0637
+          },
+          {
+            "fold": 6,
+            "trades": 13,
+            "net_r": -2.264,
+            "expectancy_r": -0.1742
+          }
+        ],
+        "exit_reasons": {
+          "signal": 69,
+          "stop": 13
+        },
+        "regimes": {
+          "bull": 62,
+          "sideways": 14,
+          "bear": 6
+        },
+        "long": 82,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "15m",
+      "name": "cost_gate_max_0.15",
+      "metrics": {
+        "trades": 5,
+        "net_r": -1.4,
+        "avg_r": -0.2807,
+        "win_rate": 0.0,
+        "profit_factor": 0.0,
+        "max_dd_r": 1.4,
+        "avg_cost_r": 0.1178,
+        "folds_positive": 0,
+        "fold_count": 3,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 1,
+            "net_r": -0.555,
+            "expectancy_r": -0.5554
+          },
+          {
+            "fold": 4,
+            "trades": 3,
+            "net_r": -0.716,
+            "expectancy_r": -0.2387
+          },
+          {
+            "fold": 6,
+            "trades": 1,
+            "net_r": -0.132,
+            "expectancy_r": -0.1318
+          }
+        ],
+        "exit_reasons": {
+          "signal": 5
+        },
+        "regimes": {
+          "bull": 4,
+          "sideways": 1
+        },
+        "long": 5,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "15m",
+      "name": "min_hold_bars_4",
+      "metrics": {
+        "trades": 82,
+        "net_r": -15.06,
+        "avg_r": -0.1836,
+        "win_rate": 0.2927,
+        "profit_factor": 0.653,
+        "max_dd_r": 18.84,
+        "avg_cost_r": 0.3883,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 9,
+            "net_r": 1.979,
+            "expectancy_r": 0.2199
+          },
+          {
+            "fold": 1,
+            "trades": 12,
+            "net_r": -6.846,
+            "expectancy_r": -0.5705
+          },
+          {
+            "fold": 2,
+            "trades": 15,
+            "net_r": -0.854,
+            "expectancy_r": -0.0569
+          },
+          {
+            "fold": 3,
+            "trades": 10,
+            "net_r": -2.825,
+            "expectancy_r": -0.2825
+          },
+          {
+            "fold": 4,
+            "trades": 12,
+            "net_r": -2.569,
+            "expectancy_r": -0.2141
+          },
+          {
+            "fold": 5,
+            "trades": 11,
+            "net_r": -1.047,
+            "expectancy_r": -0.0952
+          },
+          {
+            "fold": 6,
+            "trades": 13,
+            "net_r": -2.895,
+            "expectancy_r": -0.2227
+          }
+        ],
+        "exit_reasons": {
+          "signal": 68,
+          "stop": 14
+        },
+        "regimes": {
+          "bull": 62,
+          "sideways": 14,
+          "bear": 6
+        },
+        "long": 82,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "15m",
+      "name": "trail_atr_2",
+      "metrics": {
+        "trades": 108,
+        "net_r": -31.78,
+        "avg_r": -0.2943,
+        "win_rate": 0.2685,
+        "profit_factor": 0.478,
+        "max_dd_r": 34.99,
+        "avg_cost_r": 0.3914,
+        "folds_positive": 0,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 13,
+            "net_r": -1.052,
+            "expectancy_r": -0.0809
+          },
+          {
+            "fold": 1,
+            "trades": 13,
+            "net_r": -6.885,
+            "expectancy_r": -0.5296
+          },
+          {
+            "fold": 2,
+            "trades": 19,
+            "net_r": -2.347,
+            "expectancy_r": -0.1235
+          },
+          {
+            "fold": 3,
+            "trades": 15,
+            "net_r": -8.117,
+            "expectancy_r": -0.5411
+          },
+          {
+            "fold": 4,
+            "trades": 17,
+            "net_r": -5.101,
+            "expectancy_r": -0.3001
+          },
+          {
+            "fold": 5,
+            "trades": 19,
+            "net_r": -4.986,
+            "expectancy_r": -0.2624
+          },
+          {
+            "fold": 6,
+            "trades": 12,
+            "net_r": -3.298,
+            "expectancy_r": -0.2748
+          }
+        ],
+        "exit_reasons": {
+          "trail": 102,
+          "stop": 6
+        },
+        "regimes": {
+          "bull": 85,
+          "sideways": 17,
+          "bear": 6
+        },
+        "long": 108,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "15m",
+      "name": "trail_atr_3",
+      "metrics": {
+        "trades": 88,
+        "net_r": -34.18,
+        "avg_r": -0.3884,
+        "win_rate": 0.3182,
+        "profit_factor": 0.41,
+        "max_dd_r": 35.09,
+        "avg_cost_r": 0.3905,
+        "folds_positive": 0,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 12,
+            "net_r": -0.896,
+            "expectancy_r": -0.0747
+          },
+          {
+            "fold": 1,
+            "trades": 12,
+            "net_r": -6.367,
+            "expectancy_r": -0.5305
+          },
+          {
+            "fold": 2,
+            "trades": 18,
+            "net_r": -4.099,
+            "expectancy_r": -0.2277
+          },
+          {
+            "fold": 3,
+            "trades": 11,
+            "net_r": -8.217,
+            "expectancy_r": -0.747
+          },
+          {
+            "fold": 4,
+            "trades": 9,
+            "net_r": -3.628,
+            "expectancy_r": -0.4031
+          },
+          {
+            "fold": 5,
+            "trades": 15,
+            "net_r": -5.926,
+            "expectancy_r": -0.3951
+          },
+          {
+            "fold": 6,
+            "trades": 11,
+            "net_r": -5.044,
+            "expectancy_r": -0.4585
+          }
+        ],
+        "exit_reasons": {
+          "trail": 66,
+          "stop": 22
+        },
+        "regimes": {
+          "bull": 70,
+          "sideways": 13,
+          "bear": 5
+        },
+        "long": 88,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "15m",
+      "name": "limit_entry_timeout_8",
+      "metrics": {
+        "trades": 20,
+        "net_r": -4.18,
+        "avg_r": -0.209,
+        "win_rate": 0.35,
+        "profit_factor": 0.373,
+        "max_dd_r": 4.18,
+        "avg_cost_r": 0.2195,
+        "folds_positive": 1,
+        "fold_count": 6,
+        "per_fold": [
+          {
+            "fold": 1,
+            "trades": 4,
+            "net_r": -1.703,
+            "expectancy_r": -0.4258
+          },
+          {
+            "fold": 2,
+            "trades": 3,
+            "net_r": 1.578,
+            "expectancy_r": 0.526
+          },
+          {
+            "fold": 3,
+            "trades": 3,
+            "net_r": -1.875,
+            "expectancy_r": -0.6249
+          },
+          {
+            "fold": 4,
+            "trades": 4,
+            "net_r": -0.901,
+            "expectancy_r": -0.2252
+          },
+          {
+            "fold": 5,
+            "trades": 3,
+            "net_r": -0.302,
+            "expectancy_r": -0.1005
+          },
+          {
+            "fold": 6,
+            "trades": 3,
+            "net_r": -0.977,
+            "expectancy_r": -0.3258
+          }
+        ],
+        "exit_reasons": {
+          "signal": 19,
+          "stop": 1
+        },
+        "regimes": {
+          "bull": 13,
+          "sideways": 5,
+          "bear": 2
+        },
+        "long": 20,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "15m",
+      "name": "regime_htf_4h_ema20",
+      "metrics": {
+        "trades": 80,
+        "net_r": -16.08,
+        "avg_r": -0.2011,
+        "win_rate": 0.2625,
+        "profit_factor": 0.625,
+        "max_dd_r": 19.86,
+        "avg_cost_r": 0.3925,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 9,
+            "net_r": 1.979,
+            "expectancy_r": 0.2199
+          },
+          {
+            "fold": 1,
+            "trades": 11,
+            "net_r": -8.189,
+            "expectancy_r": -0.7445
+          },
+          {
+            "fold": 2,
+            "trades": 15,
+            "net_r": -0.854,
+            "expectancy_r": -0.0569
+          },
+          {
+            "fold": 3,
+            "trades": 10,
+            "net_r": -4.551,
+            "expectancy_r": -0.4551
+          },
+          {
+            "fold": 4,
+            "trades": 11,
+            "net_r": -1.378,
+            "expectancy_r": -0.1253
+          },
+          {
+            "fold": 5,
+            "trades": 11,
+            "net_r": -0.827,
+            "expectancy_r": -0.0752
+          },
+          {
+            "fold": 6,
+            "trades": 13,
+            "net_r": -2.264,
+            "expectancy_r": -0.1742
+          }
+        ],
+        "exit_reasons": {
+          "signal": 68,
+          "stop": 12
+        },
+        "regimes": {
+          "bull": 61,
+          "sideways": 13,
+          "bear": 6
+        },
+        "long": 80,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "15m",
+      "name": "cooldown_bars_4",
+      "metrics": {
+        "trades": 76,
+        "net_r": -15.32,
+        "avg_r": -0.2016,
+        "win_rate": 0.2632,
+        "profit_factor": 0.632,
+        "max_dd_r": 19.72,
+        "avg_cost_r": 0.383,
+        "folds_positive": 1,
+        "fold_count": 7,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 9,
+            "net_r": 1.979,
+            "expectancy_r": 0.2199
+          },
+          {
+            "fold": 1,
+            "trades": 10,
+            "net_r": -7.452,
+            "expectancy_r": -0.7452
+          },
+          {
+            "fold": 2,
+            "trades": 15,
+            "net_r": -2.291,
+            "expectancy_r": -0.1528
+          },
+          {
+            "fold": 3,
+            "trades": 8,
+            "net_r": -3.055,
+            "expectancy_r": -0.3819
+          },
+          {
+            "fold": 4,
+            "trades": 12,
+            "net_r": -2.569,
+            "expectancy_r": -0.2141
+          },
+          {
+            "fold": 5,
+            "trades": 10,
+            "net_r": -0.491,
+            "expectancy_r": -0.0491
+          },
+          {
+            "fold": 6,
+            "trades": 12,
+            "net_r": -1.441,
+            "expectancy_r": -0.1201
+          }
+        ],
+        "exit_reasons": {
+          "signal": 63,
+          "stop": 13
+        },
+        "regimes": {
+          "bull": 58,
+          "sideways": 14,
+          "bear": 4
+        },
+        "long": 76,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "1H",
+      "name": "baseline_old_long_short",
+      "metrics": {
+        "trades": 274,
+        "net_r": -4.93,
+        "avg_r": -0.018,
+        "win_rate": 0.3321,
+        "profit_factor": 0.952,
+        "max_dd_r": 16.8,
+        "avg_cost_r": 0.1728,
+        "folds_positive": 18,
+        "fold_count": 45,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 11,
+            "net_r": -0.328,
+            "expectancy_r": -0.0298
+          },
+          {
+            "fold": 1,
+            "trades": 3,
+            "net_r": 0.993,
+            "expectancy_r": 0.3308
+          },
+          {
+            "fold": 2,
+            "trades": 5,
+            "net_r": 0.469,
+            "expectancy_r": 0.0937
+          },
+          {
+            "fold": 3,
+            "trades": 5,
+            "net_r": -1.957,
+            "expectancy_r": -0.3915
+          },
+          {
+            "fold": 4,
+            "trades": 9,
+            "net_r": -1.765,
+            "expectancy_r": -0.1962
+          },
+          {
+            "fold": 5,
+            "trades": 5,
+            "net_r": -1.308,
+            "expectancy_r": -0.2616
+          },
+          {
+            "fold": 7,
+            "trades": 7,
+            "net_r": 3.054,
+            "expectancy_r": 0.4362
+          },
+          {
+            "fold": 8,
+            "trades": 11,
+            "net_r": -1.961,
+            "expectancy_r": -0.1783
+          },
+          {
+            "fold": 9,
+            "trades": 5,
+            "net_r": 5.152,
+            "expectancy_r": 1.0304
+          },
+          {
+            "fold": 10,
+            "trades": 4,
+            "net_r": -2.117,
+            "expectancy_r": -0.5294
+          },
+          {
+            "fold": 11,
+            "trades": 3,
+            "net_r": -0.226,
+            "expectancy_r": -0.0755
+          },
+          {
+            "fold": 12,
+            "trades": 7,
+            "net_r": 2.263,
+            "expectancy_r": 0.3233
+          },
+          {
+            "fold": 13,
+            "trades": 6,
+            "net_r": 0.258,
+            "expectancy_r": 0.0429
+          },
+          {
+            "fold": 14,
+            "trades": 2,
+            "net_r": -0.846,
+            "expectancy_r": -0.4228
+          },
+          {
+            "fold": 15,
+            "trades": 7,
+            "net_r": -1.258,
+            "expectancy_r": -0.1797
+          },
+          {
+            "fold": 16,
+            "trades": 7,
+            "net_r": -2.048,
+            "expectancy_r": -0.2926
+          },
+          {
+            "fold": 17,
+            "trades": 9,
+            "net_r": -0.132,
+            "expectancy_r": -0.0147
+          },
+          {
+            "fold": 18,
+            "trades": 6,
+            "net_r": 1.663,
+            "expectancy_r": 0.2771
+          },
+          {
+            "fold": 19,
+            "trades": 8,
+            "net_r": -2.925,
+            "expectancy_r": -0.3656
+          },
+          {
+            "fold": 20,
+            "trades": 5,
+            "net_r": 0.019,
+            "expectancy_r": 0.0038
+          },
+          {
+            "fold": 21,
+            "trades": 3,
+            "net_r": 1.939,
+            "expectancy_r": 0.6464
+          },
+          {
+            "fold": 22,
+            "trades": 11,
+            "net_r": -3.24,
+            "expectancy_r": -0.2945
+          },
+          {
+            "fold": 23,
+            "trades": 6,
+            "net_r": 1.29,
+            "expectancy_r": 0.215
+          },
+          {
+            "fold": 24,
+            "trades": 2,
+            "net_r": 7.008,
+            "expectancy_r": 3.5039
+          },
+          {
+            "fold": 25,
+            "trades": 5,
+            "net_r": -2.856,
+            "expectancy_r": -0.5711
+          },
+          {
+            "fold": 26,
+            "trades": 5,
+            "net_r": -0.474,
+            "expectancy_r": -0.0948
+          },
+          {
+            "fold": 27,
+            "trades": 11,
+            "net_r": -8.385,
+            "expectancy_r": -0.7623
+          },
+          {
+            "fold": 28,
+            "trades": 6,
+            "net_r": -3.298,
+            "expectancy_r": -0.5497
+          },
+          {
+            "fold": 29,
+            "trades": 11,
+            "net_r": 3.944,
+            "expectancy_r": 0.3585
+          },
+          {
+            "fold": 30,
+            "trades": 11,
+            "net_r": 3.456,
+            "expectancy_r": 0.3142
+          },
+          {
+            "fold": 31,
+            "trades": 2,
+            "net_r": -0.889,
+            "expectancy_r": -0.4445
+          },
+          {
+            "fold": 32,
+            "trades": 5,
+            "net_r": -1.857,
+            "expectancy_r": -0.3714
+          },
+          {
+            "fold": 33,
+            "trades": 5,
+            "net_r": -1.581,
+            "expectancy_r": -0.3162
+          },
+          {
+            "fold": 34,
+            "trades": 4,
+            "net_r": 5.135,
+            "expectancy_r": 1.2838
+          },
+          {
+            "fold": 35,
+            "trades": 4,
+            "net_r": -2.856,
+            "expectancy_r": -0.7141
+          },
+          {
+            "fold": 36,
+            "trades": 7,
+            "net_r": -1.447,
+            "expectancy_r": -0.2067
+          },
+          {
+            "fold": 37,
+            "trades": 11,
+            "net_r": -0.76,
+            "expectancy_r": -0.0691
+          },
+          {
+            "fold": 38,
+            "trades": 10,
+            "net_r": -3.221,
+            "expectancy_r": -0.3221
+          },
+          {
+            "fold": 39,
+            "trades": 2,
+            "net_r": 4.915,
+            "expectancy_r": 2.4577
+          },
+          {
+            "fold": 40,
+            "trades": 6,
+            "net_r": 0.169,
+            "expectancy_r": 0.0282
+          },
+          {
+            "fold": 41,
+            "trades": 4,
+            "net_r": -0.747,
+            "expectancy_r": -0.1867
+          },
+          {
+            "fold": 42,
+            "trades": 6,
+            "net_r": -0.367,
+            "expectancy_r": -0.0611
+          },
+          {
+            "fold": 43,
+            "trades": 4,
+            "net_r": 0.133,
+            "expectancy_r": 0.0332
+          },
+          {
+            "fold": 44,
+            "trades": 7,
+            "net_r": 2.729,
+            "expectancy_r": 0.3898
+          },
+          {
+            "fold": 45,
+            "trades": 1,
+            "net_r": -0.665,
+            "expectancy_r": -0.665
+          }
+        ],
+        "exit_reasons": {
+          "signal": 239,
+          "stop": 33,
+          "end_of_data": 2
+        },
+        "regimes": {
+          "bear": 120,
+          "bull": 106,
+          "sideways": 48
+        },
+        "long": 136,
+        "short": 138
+      }
+    },
+    {
+      "timeframe": "1H",
+      "name": "spot_long_only",
+      "metrics": {
+        "trades": 136,
+        "net_r": 7.11,
+        "avg_r": 0.0523,
+        "win_rate": 0.3309,
+        "profit_factor": 1.141,
+        "max_dd_r": 12.44,
+        "avg_cost_r": 0.1764,
+        "folds_positive": 17,
+        "fold_count": 40,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 3,
+            "net_r": -1.348,
+            "expectancy_r": -0.4494
+          },
+          {
+            "fold": 1,
+            "trades": 3,
+            "net_r": 0.993,
+            "expectancy_r": 0.3308
+          },
+          {
+            "fold": 2,
+            "trades": 4,
+            "net_r": 0.228,
+            "expectancy_r": 0.0571
+          },
+          {
+            "fold": 4,
+            "trades": 3,
+            "net_r": -1.533,
+            "expectancy_r": -0.511
+          },
+          {
+            "fold": 5,
+            "trades": 2,
+            "net_r": -0.2,
+            "expectancy_r": -0.1
+          },
+          {
+            "fold": 7,
+            "trades": 5,
+            "net_r": 3.139,
+            "expectancy_r": 0.6277
+          },
+          {
+            "fold": 8,
+            "trades": 8,
+            "net_r": -1.45,
+            "expectancy_r": -0.1812
+          },
+          {
+            "fold": 9,
+            "trades": 4,
+            "net_r": 5.111,
+            "expectancy_r": 1.2777
+          },
+          {
+            "fold": 10,
+            "trades": 4,
+            "net_r": -2.117,
+            "expectancy_r": -0.5294
+          },
+          {
+            "fold": 11,
+            "trades": 3,
+            "net_r": -0.226,
+            "expectancy_r": -0.0755
+          },
+          {
+            "fold": 12,
+            "trades": 6,
+            "net_r": 1.063,
+            "expectancy_r": 0.1772
+          },
+          {
+            "fold": 13,
+            "trades": 6,
+            "net_r": 0.258,
+            "expectancy_r": 0.0429
+          },
+          {
+            "fold": 15,
+            "trades": 2,
+            "net_r": -0.202,
+            "expectancy_r": -0.1012
+          },
+          {
+            "fold": 16,
+            "trades": 4,
+            "net_r": -0.893,
+            "expectancy_r": -0.2232
+          },
+          {
+            "fold": 18,
+            "trades": 1,
+            "net_r": -0.81,
+            "expectancy_r": -0.8101
+          },
+          {
+            "fold": 19,
+            "trades": 1,
+            "net_r": -1.095,
+            "expectancy_r": -1.0951
+          },
+          {
+            "fold": 21,
+            "trades": 1,
+            "net_r": 1.835,
+            "expectancy_r": 1.8349
+          },
+          {
+            "fold": 22,
+            "trades": 4,
+            "net_r": 0.594,
+            "expectancy_r": 0.1486
+          },
+          {
+            "fold": 23,
+            "trades": 3,
+            "net_r": 1.742,
+            "expectancy_r": 0.5807
+          },
+          {
+            "fold": 24,
+            "trades": 2,
+            "net_r": 7.008,
+            "expectancy_r": 3.5039
+          },
+          {
+            "fold": 25,
+            "trades": 3,
+            "net_r": -1.952,
+            "expectancy_r": -0.6508
+          },
+          {
+            "fold": 26,
+            "trades": 2,
+            "net_r": 0.126,
+            "expectancy_r": 0.0632
+          },
+          {
+            "fold": 27,
+            "trades": 2,
+            "net_r": -1.108,
+            "expectancy_r": -0.5542
+          },
+          {
+            "fold": 28,
+            "trades": 2,
+            "net_r": -0.386,
+            "expectancy_r": -0.1931
+          },
+          {
+            "fold": 29,
+            "trades": 10,
+            "net_r": 3.79,
+            "expectancy_r": 0.379
+          },
+          {
+            "fold": 30,
+            "trades": 8,
+            "net_r": 1.838,
+            "expectancy_r": 0.2297
+          },
+          {
+            "fold": 31,
+            "trades": 2,
+            "net_r": -0.889,
+            "expectancy_r": -0.4445
+          },
+          {
+            "fold": 32,
+            "trades": 2,
+            "net_r": -1.672,
+            "expectancy_r": -0.8362
+          },
+          {
+            "fold": 34,
+            "trades": 3,
+            "net_r": 1.096,
+            "expectancy_r": 0.3653
+          },
+          {
+            "fold": 35,
+            "trades": 4,
+            "net_r": -2.856,
+            "expectancy_r": -0.7141
+          },
+          {
+            "fold": 36,
+            "trades": 2,
+            "net_r": -2.476,
+            "expectancy_r": -1.2382
+          },
+          {
+            "fold": 37,
+            "trades": 4,
+            "net_r": -1.324,
+            "expectancy_r": -0.331
+          },
+          {
+            "fold": 38,
+            "trades": 8,
+            "net_r": -2.936,
+            "expectancy_r": -0.367
+          },
+          {
+            "fold": 39,
+            "trades": 1,
+            "net_r": 5.356,
+            "expectancy_r": 5.3563
+          },
+          {
+            "fold": 40,
+            "trades": 5,
+            "net_r": 0.283,
+            "expectancy_r": 0.0566
+          },
+          {
+            "fold": 41,
+            "trades": 1,
+            "net_r": -0.943,
+            "expectancy_r": -0.9434
+          },
+          {
+            "fold": 42,
+            "trades": 2,
+            "net_r": -0.588,
+            "expectancy_r": -0.294
+          },
+          {
+            "fold": 43,
+            "trades": 1,
+            "net_r": -0.119,
+            "expectancy_r": -0.1193
+          },
+          {
+            "fold": 44,
+            "trades": 4,
+            "net_r": 0.441,
+            "expectancy_r": 0.1103
+          },
+          {
+            "fold": 45,
+            "trades": 1,
+            "net_r": -0.665,
+            "expectancy_r": -0.665
+          }
+        ],
+        "exit_reasons": {
+          "signal": 117,
+          "stop": 18,
+          "end_of_data": 1
+        },
+        "regimes": {
+          "bull": 106,
+          "sideways": 24,
+          "bear": 6
+        },
+        "long": 136,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "1H",
+      "name": "cost_gate_max_0.15",
+      "metrics": {
+        "trades": 74,
+        "net_r": -3.0,
+        "avg_r": -0.0405,
+        "win_rate": 0.3108,
+        "profit_factor": 0.853,
+        "max_dd_r": 7.78,
+        "avg_cost_r": 0.0993,
+        "folds_positive": 15,
+        "fold_count": 35,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 1,
+            "net_r": -0.021,
+            "expectancy_r": -0.0214
+          },
+          {
+            "fold": 1,
+            "trades": 1,
+            "net_r": 0.775,
+            "expectancy_r": 0.7748
+          },
+          {
+            "fold": 2,
+            "trades": 4,
+            "net_r": 0.228,
+            "expectancy_r": 0.0571
+          },
+          {
+            "fold": 4,
+            "trades": 1,
+            "net_r": -0.364,
+            "expectancy_r": -0.364
+          },
+          {
+            "fold": 5,
+            "trades": 2,
+            "net_r": -0.2,
+            "expectancy_r": -0.1
+          },
+          {
+            "fold": 7,
+            "trades": 4,
+            "net_r": 3.414,
+            "expectancy_r": 0.8534
+          },
+          {
+            "fold": 8,
+            "trades": 1,
+            "net_r": 0.041,
+            "expectancy_r": 0.0412
+          },
+          {
+            "fold": 9,
+            "trades": 2,
+            "net_r": -0.743,
+            "expectancy_r": -0.3713
+          },
+          {
+            "fold": 10,
+            "trades": 1,
+            "net_r": 0.129,
+            "expectancy_r": 0.129
+          },
+          {
+            "fold": 11,
+            "trades": 1,
+            "net_r": -0.326,
+            "expectancy_r": -0.3259
+          },
+          {
+            "fold": 12,
+            "trades": 6,
+            "net_r": 0.023,
+            "expectancy_r": 0.0038
+          },
+          {
+            "fold": 13,
+            "trades": 6,
+            "net_r": 0.258,
+            "expectancy_r": 0.0429
+          },
+          {
+            "fold": 15,
+            "trades": 1,
+            "net_r": 0.432,
+            "expectancy_r": 0.4323
+          },
+          {
+            "fold": 16,
+            "trades": 4,
+            "net_r": -1.028,
+            "expectancy_r": -0.2571
+          },
+          {
+            "fold": 18,
+            "trades": 1,
+            "net_r": -0.81,
+            "expectancy_r": -0.8101
+          },
+          {
+            "fold": 19,
+            "trades": 1,
+            "net_r": -1.095,
+            "expectancy_r": -1.0951
+          },
+          {
+            "fold": 21,
+            "trades": 1,
+            "net_r": 1.835,
+            "expectancy_r": 1.8349
+          },
+          {
+            "fold": 22,
+            "trades": 2,
+            "net_r": -1.284,
+            "expectancy_r": -0.642
+          },
+          {
+            "fold": 23,
+            "trades": 2,
+            "net_r": 0.15,
+            "expectancy_r": 0.0748
+          },
+          {
+            "fold": 24,
+            "trades": 2,
+            "net_r": 0.168,
+            "expectancy_r": 0.0838
+          },
+          {
+            "fold": 25,
+            "trades": 1,
+            "net_r": -0.29,
+            "expectancy_r": -0.2897
+          },
+          {
+            "fold": 26,
+            "trades": 1,
+            "net_r": 0.157,
+            "expectancy_r": 0.1571
+          },
+          {
+            "fold": 27,
+            "trades": 1,
+            "net_r": -1.103,
+            "expectancy_r": -1.1033
+          },
+          {
+            "fold": 28,
+            "trades": 1,
+            "net_r": -0.015,
+            "expectancy_r": -0.0151
+          },
+          {
+            "fold": 29,
+            "trades": 5,
+            "net_r": -0.769,
+            "expectancy_r": -0.1538
+          },
+          {
+            "fold": 30,
+            "trades": 5,
+            "net_r": 0.001,
+            "expectancy_r": 0.0002
+          },
+          {
+            "fold": 31,
+            "trades": 1,
+            "net_r": -0.012,
+            "expectancy_r": -0.0115
+          },
+          {
+            "fold": 34,
+            "trades": 3,
+            "net_r": 0.355,
+            "expectancy_r": 0.1185
+          },
+          {
+            "fold": 35,
+            "trades": 1,
+            "net_r": -0.533,
+            "expectancy_r": -0.5331
+          },
+          {
+            "fold": 37,
+            "trades": 3,
+            "net_r": -0.895,
+            "expectancy_r": -0.2984
+          },
+          {
+            "fold": 38,
+            "trades": 3,
+            "net_r": -0.779,
+            "expectancy_r": -0.2595
+          },
+          {
+            "fold": 41,
+            "trades": 1,
+            "net_r": -0.943,
+            "expectancy_r": -0.9434
+          },
+          {
+            "fold": 42,
+            "trades": 1,
+            "net_r": -0.543,
+            "expectancy_r": -0.5434
+          },
+          {
+            "fold": 43,
+            "trades": 1,
+            "net_r": -0.119,
+            "expectancy_r": -0.1193
+          },
+          {
+            "fold": 44,
+            "trades": 2,
+            "net_r": 0.91,
+            "expectancy_r": 0.4548
+          }
+        ],
+        "exit_reasons": {
+          "signal": 68,
+          "stop": 6
+        },
+        "regimes": {
+          "bull": 62,
+          "sideways": 11,
+          "bear": 1
+        },
+        "long": 74,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "1H",
+      "name": "min_hold_bars_4",
+      "metrics": {
+        "trades": 136,
+        "net_r": 6.84,
+        "avg_r": 0.0503,
+        "win_rate": 0.3456,
+        "profit_factor": 1.134,
+        "max_dd_r": 13.32,
+        "avg_cost_r": 0.1764,
+        "folds_positive": 17,
+        "fold_count": 40,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 3,
+            "net_r": -1.829,
+            "expectancy_r": -0.6096
+          },
+          {
+            "fold": 1,
+            "trades": 3,
+            "net_r": 0.993,
+            "expectancy_r": 0.3308
+          },
+          {
+            "fold": 2,
+            "trades": 4,
+            "net_r": 0.653,
+            "expectancy_r": 0.1634
+          },
+          {
+            "fold": 4,
+            "trades": 3,
+            "net_r": -1.533,
+            "expectancy_r": -0.511
+          },
+          {
+            "fold": 5,
+            "trades": 2,
+            "net_r": -0.2,
+            "expectancy_r": -0.1
+          },
+          {
+            "fold": 7,
+            "trades": 5,
+            "net_r": 3.139,
+            "expectancy_r": 0.6277
+          },
+          {
+            "fold": 8,
+            "trades": 8,
+            "net_r": -1.503,
+            "expectancy_r": -0.1879
+          },
+          {
+            "fold": 9,
+            "trades": 4,
+            "net_r": 5.111,
+            "expectancy_r": 1.2777
+          },
+          {
+            "fold": 10,
+            "trades": 4,
+            "net_r": -1.767,
+            "expectancy_r": -0.4418
+          },
+          {
+            "fold": 11,
+            "trades": 3,
+            "net_r": -0.226,
+            "expectancy_r": -0.0755
+          },
+          {
+            "fold": 12,
+            "trades": 6,
+            "net_r": 1.224,
+            "expectancy_r": 0.204
+          },
+          {
+            "fold": 13,
+            "trades": 6,
+            "net_r": 0.258,
+            "expectancy_r": 0.0429
+          },
+          {
+            "fold": 15,
+            "trades": 2,
+            "net_r": -0.202,
+            "expectancy_r": -0.1012
+          },
+          {
+            "fold": 16,
+            "trades": 4,
+            "net_r": -0.893,
+            "expectancy_r": -0.2232
+          },
+          {
+            "fold": 18,
+            "trades": 1,
+            "net_r": -0.81,
+            "expectancy_r": -0.8101
+          },
+          {
+            "fold": 19,
+            "trades": 1,
+            "net_r": -1.095,
+            "expectancy_r": -1.0951
+          },
+          {
+            "fold": 21,
+            "trades": 1,
+            "net_r": 1.835,
+            "expectancy_r": 1.8349
+          },
+          {
+            "fold": 22,
+            "trades": 4,
+            "net_r": 0.234,
+            "expectancy_r": 0.0584
+          },
+          {
+            "fold": 23,
+            "trades": 3,
+            "net_r": 1.923,
+            "expectancy_r": 0.641
+          },
+          {
+            "fold": 24,
+            "trades": 2,
+            "net_r": 7.008,
+            "expectancy_r": 3.5039
+          },
+          {
+            "fold": 25,
+            "trades": 3,
+            "net_r": -1.922,
+            "expectancy_r": -0.6407
+          },
+          {
+            "fold": 26,
+            "trades": 2,
+            "net_r": 0.126,
+            "expectancy_r": 0.0632
+          },
+          {
+            "fold": 27,
+            "trades": 2,
+            "net_r": -1.108,
+            "expectancy_r": -0.5542
+          },
+          {
+            "fold": 28,
+            "trades": 2,
+            "net_r": -0.386,
+            "expectancy_r": -0.1931
+          },
+          {
+            "fold": 29,
+            "trades": 10,
+            "net_r": 4.177,
+            "expectancy_r": 0.4177
+          },
+          {
+            "fold": 30,
+            "trades": 8,
+            "net_r": 1.979,
+            "expectancy_r": 0.2474
+          },
+          {
+            "fold": 31,
+            "trades": 2,
+            "net_r": -0.889,
+            "expectancy_r": -0.4445
+          },
+          {
+            "fold": 32,
+            "trades": 2,
+            "net_r": -2.289,
+            "expectancy_r": -1.1446
+          },
+          {
+            "fold": 34,
+            "trades": 3,
+            "net_r": 1.096,
+            "expectancy_r": 0.3653
+          },
+          {
+            "fold": 35,
+            "trades": 4,
+            "net_r": -2.737,
+            "expectancy_r": -0.6842
+          },
+          {
+            "fold": 36,
+            "trades": 2,
+            "net_r": -2.476,
+            "expectancy_r": -1.2382
+          },
+          {
+            "fold": 37,
+            "trades": 4,
+            "net_r": -1.097,
+            "expectancy_r": -0.2743
+          },
+          {
+            "fold": 38,
+            "trades": 8,
+            "net_r": -3.546,
+            "expectancy_r": -0.4433
+          },
+          {
+            "fold": 39,
+            "trades": 1,
+            "net_r": 5.356,
+            "expectancy_r": 5.3563
+          },
+          {
+            "fold": 40,
+            "trades": 5,
+            "net_r": 0.117,
+            "expectancy_r": 0.0234
+          },
+          {
+            "fold": 41,
+            "trades": 1,
+            "net_r": -0.943,
+            "expectancy_r": -0.9434
+          },
+          {
+            "fold": 42,
+            "trades": 2,
+            "net_r": -0.588,
+            "expectancy_r": -0.294
+          },
+          {
+            "fold": 43,
+            "trades": 1,
+            "net_r": -0.119,
+            "expectancy_r": -0.1193
+          },
+          {
+            "fold": 44,
+            "trades": 4,
+            "net_r": 0.441,
+            "expectancy_r": 0.1103
+          },
+          {
+            "fold": 45,
+            "trades": 1,
+            "net_r": -0.665,
+            "expectancy_r": -0.665
+          }
+        ],
+        "exit_reasons": {
+          "signal": 114,
+          "stop": 21,
+          "end_of_data": 1
+        },
+        "regimes": {
+          "bull": 106,
+          "sideways": 24,
+          "bear": 6
+        },
+        "long": 136,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "1H",
+      "name": "trail_atr_2",
+      "metrics": {
+        "trades": 176,
+        "net_r": 15.81,
+        "avg_r": 0.0898,
+        "win_rate": 0.3409,
+        "profit_factor": 1.238,
+        "max_dd_r": 15.33,
+        "avg_cost_r": 0.1758,
+        "folds_positive": 16,
+        "fold_count": 40,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 5,
+            "net_r": -1.263,
+            "expectancy_r": -0.2526
+          },
+          {
+            "fold": 1,
+            "trades": 5,
+            "net_r": 15.241,
+            "expectancy_r": 3.0481
+          },
+          {
+            "fold": 2,
+            "trades": 4,
+            "net_r": 2.514,
+            "expectancy_r": 0.6286
+          },
+          {
+            "fold": 4,
+            "trades": 4,
+            "net_r": -3.059,
+            "expectancy_r": -0.7647
+          },
+          {
+            "fold": 5,
+            "trades": 2,
+            "net_r": -0.546,
+            "expectancy_r": -0.273
+          },
+          {
+            "fold": 7,
+            "trades": 9,
+            "net_r": 2.111,
+            "expectancy_r": 0.2346
+          },
+          {
+            "fold": 8,
+            "trades": 8,
+            "net_r": -2.679,
+            "expectancy_r": -0.3349
+          },
+          {
+            "fold": 9,
+            "trades": 5,
+            "net_r": 2.046,
+            "expectancy_r": 0.4091
+          },
+          {
+            "fold": 10,
+            "trades": 4,
+            "net_r": -0.048,
+            "expectancy_r": -0.0121
+          },
+          {
+            "fold": 11,
+            "trades": 3,
+            "net_r": -1.348,
+            "expectancy_r": -0.4492
+          },
+          {
+            "fold": 12,
+            "trades": 7,
+            "net_r": 2.707,
+            "expectancy_r": 0.3868
+          },
+          {
+            "fold": 13,
+            "trades": 7,
+            "net_r": -0.878,
+            "expectancy_r": -0.1254
+          },
+          {
+            "fold": 15,
+            "trades": 3,
+            "net_r": -1.283,
+            "expectancy_r": -0.4277
+          },
+          {
+            "fold": 16,
+            "trades": 4,
+            "net_r": -1.008,
+            "expectancy_r": -0.2521
+          },
+          {
+            "fold": 18,
+            "trades": 1,
+            "net_r": -0.59,
+            "expectancy_r": -0.5895
+          },
+          {
+            "fold": 19,
+            "trades": 2,
+            "net_r": -1.343,
+            "expectancy_r": -0.6713
+          },
+          {
+            "fold": 21,
+            "trades": 1,
+            "net_r": 1.268,
+            "expectancy_r": 1.2678
+          },
+          {
+            "fold": 22,
+            "trades": 6,
+            "net_r": 0.279,
+            "expectancy_r": 0.0465
+          },
+          {
+            "fold": 23,
+            "trades": 6,
+            "net_r": 4.191,
+            "expectancy_r": 0.6985
+          },
+          {
+            "fold": 24,
+            "trades": 3,
+            "net_r": 7.816,
+            "expectancy_r": 2.6053
+          },
+          {
+            "fold": 25,
+            "trades": 3,
+            "net_r": -2.57,
+            "expectancy_r": -0.8565
+          },
+          {
+            "fold": 26,
+            "trades": 3,
+            "net_r": -0.585,
+            "expectancy_r": -0.1951
+          },
+          {
+            "fold": 27,
+            "trades": 3,
+            "net_r": -0.202,
+            "expectancy_r": -0.0672
+          },
+          {
+            "fold": 28,
+            "trades": 3,
+            "net_r": -1.697,
+            "expectancy_r": -0.5656
+          },
+          {
+            "fold": 29,
+            "trades": 14,
+            "net_r": 1.201,
+            "expectancy_r": 0.0858
+          },
+          {
+            "fold": 30,
+            "trades": 10,
+            "net_r": 2.511,
+            "expectancy_r": 0.2511
+          },
+          {
+            "fold": 31,
+            "trades": 3,
+            "net_r": -1.892,
+            "expectancy_r": -0.6306
+          },
+          {
+            "fold": 32,
+            "trades": 2,
+            "net_r": -2.091,
+            "expectancy_r": -1.0453
+          },
+          {
+            "fold": 34,
+            "trades": 4,
+            "net_r": 1.09,
+            "expectancy_r": 0.2726
+          },
+          {
+            "fold": 35,
+            "trades": 5,
+            "net_r": -2.087,
+            "expectancy_r": -0.4174
+          },
+          {
+            "fold": 36,
+            "trades": 2,
+            "net_r": -2.27,
+            "expectancy_r": -1.1349
+          },
+          {
+            "fold": 37,
+            "trades": 4,
+            "net_r": -1.074,
+            "expectancy_r": -0.2684
+          },
+          {
+            "fold": 38,
+            "trades": 10,
+            "net_r": -2.476,
+            "expectancy_r": -0.2476
+          },
+          {
+            "fold": 39,
+            "trades": 3,
+            "net_r": 2.502,
+            "expectancy_r": 0.834
+          },
+          {
+            "fold": 40,
+            "trades": 7,
+            "net_r": -1.283,
+            "expectancy_r": -0.1834
+          },
+          {
+            "fold": 41,
+            "trades": 2,
+            "net_r": 1.267,
+            "expectancy_r": 0.6333
+          },
+          {
+            "fold": 42,
+            "trades": 2,
+            "net_r": 2.3,
+            "expectancy_r": 1.1498
+          },
+          {
+            "fold": 43,
+            "trades": 1,
+            "net_r": -0.154,
+            "expectancy_r": -0.1535
+          },
+          {
+            "fold": 44,
+            "trades": 4,
+            "net_r": 0.848,
+            "expectancy_r": 0.2119
+          },
+          {
+            "fold": 45,
+            "trades": 2,
+            "net_r": -1.658,
+            "expectancy_r": -0.8289
+          }
+        ],
+        "exit_reasons": {
+          "trail": 169,
+          "stop": 6,
+          "end_of_data": 1
+        },
+        "regimes": {
+          "bull": 137,
+          "sideways": 31,
+          "bear": 8
+        },
+        "long": 176,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "1H",
+      "name": "trail_atr_3",
+      "metrics": {
+        "trades": 137,
+        "net_r": 17.4,
+        "avg_r": 0.127,
+        "win_rate": 0.3066,
+        "profit_factor": 1.26,
+        "max_dd_r": 14.78,
+        "avg_cost_r": 0.1672,
+        "folds_positive": 15,
+        "fold_count": 40,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 5,
+            "net_r": -1.806,
+            "expectancy_r": -0.3611
+          },
+          {
+            "fold": 1,
+            "trades": 4,
+            "net_r": 15.397,
+            "expectancy_r": 3.8493
+          },
+          {
+            "fold": 2,
+            "trades": 4,
+            "net_r": 0.729,
+            "expectancy_r": 0.1823
+          },
+          {
+            "fold": 4,
+            "trades": 2,
+            "net_r": -1.685,
+            "expectancy_r": -0.8423
+          },
+          {
+            "fold": 5,
+            "trades": 2,
+            "net_r": 4.443,
+            "expectancy_r": 2.2214
+          },
+          {
+            "fold": 7,
+            "trades": 5,
+            "net_r": 1.515,
+            "expectancy_r": 0.3031
+          },
+          {
+            "fold": 8,
+            "trades": 6,
+            "net_r": -1.773,
+            "expectancy_r": -0.2954
+          },
+          {
+            "fold": 9,
+            "trades": 3,
+            "net_r": 1.134,
+            "expectancy_r": 0.3779
+          },
+          {
+            "fold": 10,
+            "trades": 4,
+            "net_r": -0.941,
+            "expectancy_r": -0.2352
+          },
+          {
+            "fold": 11,
+            "trades": 3,
+            "net_r": -2.293,
+            "expectancy_r": -0.7642
+          },
+          {
+            "fold": 12,
+            "trades": 6,
+            "net_r": 5.757,
+            "expectancy_r": 0.9595
+          },
+          {
+            "fold": 13,
+            "trades": 6,
+            "net_r": -0.689,
+            "expectancy_r": -0.1148
+          },
+          {
+            "fold": 15,
+            "trades": 2,
+            "net_r": -1.154,
+            "expectancy_r": -0.577
+          },
+          {
+            "fold": 16,
+            "trades": 4,
+            "net_r": -2.227,
+            "expectancy_r": -0.5568
+          },
+          {
+            "fold": 18,
+            "trades": 1,
+            "net_r": -0.943,
+            "expectancy_r": -0.9431
+          },
+          {
+            "fold": 19,
+            "trades": 2,
+            "net_r": -1.845,
+            "expectancy_r": -0.9223
+          },
+          {
+            "fold": 21,
+            "trades": 1,
+            "net_r": 0.831,
+            "expectancy_r": 0.8306
+          },
+          {
+            "fold": 22,
+            "trades": 3,
+            "net_r": 4.81,
+            "expectancy_r": 1.6033
+          },
+          {
+            "fold": 23,
+            "trades": 3,
+            "net_r": 0.732,
+            "expectancy_r": 0.244
+          },
+          {
+            "fold": 24,
+            "trades": 2,
+            "net_r": 7.753,
+            "expectancy_r": 3.8767
+          },
+          {
+            "fold": 25,
+            "trades": 2,
+            "net_r": -1.859,
+            "expectancy_r": -0.9293
+          },
+          {
+            "fold": 26,
+            "trades": 3,
+            "net_r": -1.531,
+            "expectancy_r": -0.5104
+          },
+          {
+            "fold": 27,
+            "trades": 3,
+            "net_r": -0.243,
+            "expectancy_r": -0.0809
+          },
+          {
+            "fold": 28,
+            "trades": 2,
+            "net_r": -1.105,
+            "expectancy_r": -0.5524
+          },
+          {
+            "fold": 29,
+            "trades": 11,
+            "net_r": -1.154,
+            "expectancy_r": -0.1049
+          },
+          {
+            "fold": 30,
+            "trades": 7,
+            "net_r": 9.363,
+            "expectancy_r": 1.3375
+          },
+          {
+            "fold": 31,
+            "trades": 2,
+            "net_r": -1.838,
+            "expectancy_r": -0.9188
+          },
+          {
+            "fold": 32,
+            "trades": 2,
+            "net_r": -2.289,
+            "expectancy_r": -1.1446
+          },
+          {
+            "fold": 34,
+            "trades": 4,
+            "net_r": 0.027,
+            "expectancy_r": 0.0067
+          },
+          {
+            "fold": 35,
+            "trades": 4,
+            "net_r": -0.914,
+            "expectancy_r": -0.2284
+          },
+          {
+            "fold": 36,
+            "trades": 2,
+            "net_r": -2.65,
+            "expectancy_r": -1.3252
+          },
+          {
+            "fold": 37,
+            "trades": 4,
+            "net_r": -2.364,
+            "expectancy_r": -0.5911
+          },
+          {
+            "fold": 38,
+            "trades": 8,
+            "net_r": -2.969,
+            "expectancy_r": -0.3711
+          },
+          {
+            "fold": 39,
+            "trades": 2,
+            "net_r": 1.732,
+            "expectancy_r": 0.8658
+          },
+          {
+            "fold": 40,
+            "trades": 5,
+            "net_r": -1.064,
+            "expectancy_r": -0.2127
+          },
+          {
+            "fold": 41,
+            "trades": 1,
+            "net_r": -1.091,
+            "expectancy_r": -1.0911
+          },
+          {
+            "fold": 42,
+            "trades": 1,
+            "net_r": 1.14,
+            "expectancy_r": 1.1401
+          },
+          {
+            "fold": 43,
+            "trades": 1,
+            "net_r": -0.628,
+            "expectancy_r": -0.6284
+          },
+          {
+            "fold": 44,
+            "trades": 4,
+            "net_r": 0.322,
+            "expectancy_r": 0.0804
+          },
+          {
+            "fold": 45,
+            "trades": 1,
+            "net_r": -1.235,
+            "expectancy_r": -1.2346
+          }
+        ],
+        "exit_reasons": {
+          "trail": 111,
+          "stop": 25,
+          "end_of_data": 1
+        },
+        "regimes": {
+          "bull": 109,
+          "sideways": 22,
+          "bear": 6
+        },
+        "long": 137,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "1H",
+      "name": "limit_entry_timeout_8",
+      "metrics": {
+        "trades": 39,
+        "net_r": 8.23,
+        "avg_r": 0.2111,
+        "win_rate": 0.3846,
+        "profit_factor": 1.717,
+        "max_dd_r": 6.22,
+        "avg_cost_r": 0.1218,
+        "folds_positive": 11,
+        "fold_count": 25,
+        "per_fold": [
+          {
+            "fold": 2,
+            "trades": 1,
+            "net_r": 0.295,
+            "expectancy_r": 0.2954
+          },
+          {
+            "fold": 4,
+            "trades": 1,
+            "net_r": -0.129,
+            "expectancy_r": -0.129
+          },
+          {
+            "fold": 8,
+            "trades": 3,
+            "net_r": 4.296,
+            "expectancy_r": 1.4319
+          },
+          {
+            "fold": 10,
+            "trades": 2,
+            "net_r": -1.515,
+            "expectancy_r": -0.7577
+          },
+          {
+            "fold": 11,
+            "trades": 1,
+            "net_r": 0.89,
+            "expectancy_r": 0.8896
+          },
+          {
+            "fold": 12,
+            "trades": 1,
+            "net_r": -0.642,
+            "expectancy_r": -0.6416
+          },
+          {
+            "fold": 16,
+            "trades": 1,
+            "net_r": 0.065,
+            "expectancy_r": 0.0649
+          },
+          {
+            "fold": 19,
+            "trades": 1,
+            "net_r": -0.627,
+            "expectancy_r": -0.627
+          },
+          {
+            "fold": 22,
+            "trades": 1,
+            "net_r": 0.094,
+            "expectancy_r": 0.0941
+          },
+          {
+            "fold": 25,
+            "trades": 1,
+            "net_r": -0.346,
+            "expectancy_r": -0.3459
+          },
+          {
+            "fold": 27,
+            "trades": 1,
+            "net_r": 0.286,
+            "expectancy_r": 0.2858
+          },
+          {
+            "fold": 29,
+            "trades": 3,
+            "net_r": -0.574,
+            "expectancy_r": -0.1914
+          },
+          {
+            "fold": 30,
+            "trades": 4,
+            "net_r": 4.844,
+            "expectancy_r": 1.2111
+          },
+          {
+            "fold": 31,
+            "trades": 1,
+            "net_r": 0.751,
+            "expectancy_r": 0.7512
+          },
+          {
+            "fold": 32,
+            "trades": 2,
+            "net_r": -1.563,
+            "expectancy_r": -0.7814
+          },
+          {
+            "fold": 34,
+            "trades": 1,
+            "net_r": -0.539,
+            "expectancy_r": -0.5394
+          },
+          {
+            "fold": 35,
+            "trades": 2,
+            "net_r": -1.203,
+            "expectancy_r": -0.6017
+          },
+          {
+            "fold": 36,
+            "trades": 2,
+            "net_r": -0.564,
+            "expectancy_r": -0.282
+          },
+          {
+            "fold": 37,
+            "trades": 2,
+            "net_r": -0.599,
+            "expectancy_r": -0.2997
+          },
+          {
+            "fold": 38,
+            "trades": 3,
+            "net_r": -1.754,
+            "expectancy_r": -0.5845
+          },
+          {
+            "fold": 39,
+            "trades": 1,
+            "net_r": 6.156,
+            "expectancy_r": 6.1558
+          },
+          {
+            "fold": 40,
+            "trades": 1,
+            "net_r": -0.307,
+            "expectancy_r": -0.3071
+          },
+          {
+            "fold": 41,
+            "trades": 1,
+            "net_r": -0.437,
+            "expectancy_r": -0.4368
+          },
+          {
+            "fold": 42,
+            "trades": 1,
+            "net_r": 0.048,
+            "expectancy_r": 0.0484
+          },
+          {
+            "fold": 44,
+            "trades": 1,
+            "net_r": 1.306,
+            "expectancy_r": 1.306
+          }
+        ],
+        "exit_reasons": {
+          "signal": 35,
+          "stop": 4
+        },
+        "regimes": {
+          "bull": 20,
+          "sideways": 14,
+          "bear": 5
+        },
+        "long": 39,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "1H",
+      "name": "regime_htf_4h_ema20",
+      "metrics": {
+        "trades": 136,
+        "net_r": 7.11,
+        "avg_r": 0.0523,
+        "win_rate": 0.3309,
+        "profit_factor": 1.141,
+        "max_dd_r": 12.44,
+        "avg_cost_r": 0.1764,
+        "folds_positive": 17,
+        "fold_count": 40,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 3,
+            "net_r": -1.348,
+            "expectancy_r": -0.4494
+          },
+          {
+            "fold": 1,
+            "trades": 3,
+            "net_r": 0.993,
+            "expectancy_r": 0.3308
+          },
+          {
+            "fold": 2,
+            "trades": 4,
+            "net_r": 0.228,
+            "expectancy_r": 0.0571
+          },
+          {
+            "fold": 4,
+            "trades": 3,
+            "net_r": -1.533,
+            "expectancy_r": -0.511
+          },
+          {
+            "fold": 5,
+            "trades": 2,
+            "net_r": -0.2,
+            "expectancy_r": -0.1
+          },
+          {
+            "fold": 7,
+            "trades": 5,
+            "net_r": 3.139,
+            "expectancy_r": 0.6277
+          },
+          {
+            "fold": 8,
+            "trades": 8,
+            "net_r": -1.45,
+            "expectancy_r": -0.1812
+          },
+          {
+            "fold": 9,
+            "trades": 4,
+            "net_r": 5.111,
+            "expectancy_r": 1.2777
+          },
+          {
+            "fold": 10,
+            "trades": 4,
+            "net_r": -2.117,
+            "expectancy_r": -0.5294
+          },
+          {
+            "fold": 11,
+            "trades": 3,
+            "net_r": -0.226,
+            "expectancy_r": -0.0755
+          },
+          {
+            "fold": 12,
+            "trades": 6,
+            "net_r": 1.063,
+            "expectancy_r": 0.1772
+          },
+          {
+            "fold": 13,
+            "trades": 6,
+            "net_r": 0.258,
+            "expectancy_r": 0.0429
+          },
+          {
+            "fold": 15,
+            "trades": 2,
+            "net_r": -0.202,
+            "expectancy_r": -0.1012
+          },
+          {
+            "fold": 16,
+            "trades": 4,
+            "net_r": -0.893,
+            "expectancy_r": -0.2232
+          },
+          {
+            "fold": 18,
+            "trades": 1,
+            "net_r": -0.81,
+            "expectancy_r": -0.8101
+          },
+          {
+            "fold": 19,
+            "trades": 1,
+            "net_r": -1.095,
+            "expectancy_r": -1.0951
+          },
+          {
+            "fold": 21,
+            "trades": 1,
+            "net_r": 1.835,
+            "expectancy_r": 1.8349
+          },
+          {
+            "fold": 22,
+            "trades": 4,
+            "net_r": 0.594,
+            "expectancy_r": 0.1486
+          },
+          {
+            "fold": 23,
+            "trades": 3,
+            "net_r": 1.742,
+            "expectancy_r": 0.5807
+          },
+          {
+            "fold": 24,
+            "trades": 2,
+            "net_r": 7.008,
+            "expectancy_r": 3.5039
+          },
+          {
+            "fold": 25,
+            "trades": 3,
+            "net_r": -1.952,
+            "expectancy_r": -0.6508
+          },
+          {
+            "fold": 26,
+            "trades": 2,
+            "net_r": 0.126,
+            "expectancy_r": 0.0632
+          },
+          {
+            "fold": 27,
+            "trades": 2,
+            "net_r": -1.108,
+            "expectancy_r": -0.5542
+          },
+          {
+            "fold": 28,
+            "trades": 2,
+            "net_r": -0.386,
+            "expectancy_r": -0.1931
+          },
+          {
+            "fold": 29,
+            "trades": 10,
+            "net_r": 3.79,
+            "expectancy_r": 0.379
+          },
+          {
+            "fold": 30,
+            "trades": 8,
+            "net_r": 1.838,
+            "expectancy_r": 0.2297
+          },
+          {
+            "fold": 31,
+            "trades": 2,
+            "net_r": -0.889,
+            "expectancy_r": -0.4445
+          },
+          {
+            "fold": 32,
+            "trades": 2,
+            "net_r": -1.672,
+            "expectancy_r": -0.8362
+          },
+          {
+            "fold": 34,
+            "trades": 3,
+            "net_r": 1.096,
+            "expectancy_r": 0.3653
+          },
+          {
+            "fold": 35,
+            "trades": 4,
+            "net_r": -2.856,
+            "expectancy_r": -0.7141
+          },
+          {
+            "fold": 36,
+            "trades": 2,
+            "net_r": -2.476,
+            "expectancy_r": -1.2382
+          },
+          {
+            "fold": 37,
+            "trades": 4,
+            "net_r": -1.324,
+            "expectancy_r": -0.331
+          },
+          {
+            "fold": 38,
+            "trades": 8,
+            "net_r": -2.936,
+            "expectancy_r": -0.367
+          },
+          {
+            "fold": 39,
+            "trades": 1,
+            "net_r": 5.356,
+            "expectancy_r": 5.3563
+          },
+          {
+            "fold": 40,
+            "trades": 5,
+            "net_r": 0.283,
+            "expectancy_r": 0.0566
+          },
+          {
+            "fold": 41,
+            "trades": 1,
+            "net_r": -0.943,
+            "expectancy_r": -0.9434
+          },
+          {
+            "fold": 42,
+            "trades": 2,
+            "net_r": -0.588,
+            "expectancy_r": -0.294
+          },
+          {
+            "fold": 43,
+            "trades": 1,
+            "net_r": -0.119,
+            "expectancy_r": -0.1193
+          },
+          {
+            "fold": 44,
+            "trades": 4,
+            "net_r": 0.441,
+            "expectancy_r": 0.1103
+          },
+          {
+            "fold": 45,
+            "trades": 1,
+            "net_r": -0.665,
+            "expectancy_r": -0.665
+          }
+        ],
+        "exit_reasons": {
+          "signal": 117,
+          "stop": 18,
+          "end_of_data": 1
+        },
+        "regimes": {
+          "bull": 106,
+          "sideways": 24,
+          "bear": 6
+        },
+        "long": 136,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "1H",
+      "name": "cooldown_bars_4",
+      "metrics": {
+        "trades": 128,
+        "net_r": 7.66,
+        "avg_r": 0.0598,
+        "win_rate": 0.3359,
+        "profit_factor": 1.158,
+        "max_dd_r": 12.46,
+        "avg_cost_r": 0.1757,
+        "folds_positive": 16,
+        "fold_count": 40,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 3,
+            "net_r": -1.348,
+            "expectancy_r": -0.4494
+          },
+          {
+            "fold": 1,
+            "trades": 3,
+            "net_r": 0.993,
+            "expectancy_r": 0.3308
+          },
+          {
+            "fold": 2,
+            "trades": 4,
+            "net_r": 0.228,
+            "expectancy_r": 0.0571
+          },
+          {
+            "fold": 4,
+            "trades": 3,
+            "net_r": -1.533,
+            "expectancy_r": -0.511
+          },
+          {
+            "fold": 5,
+            "trades": 2,
+            "net_r": -0.2,
+            "expectancy_r": -0.1
+          },
+          {
+            "fold": 7,
+            "trades": 5,
+            "net_r": 3.139,
+            "expectancy_r": 0.6277
+          },
+          {
+            "fold": 8,
+            "trades": 7,
+            "net_r": -1.407,
+            "expectancy_r": -0.2011
+          },
+          {
+            "fold": 9,
+            "trades": 4,
+            "net_r": 5.111,
+            "expectancy_r": 1.2777
+          },
+          {
+            "fold": 10,
+            "trades": 3,
+            "net_r": -1.378,
+            "expectancy_r": -0.4594
+          },
+          {
+            "fold": 11,
+            "trades": 3,
+            "net_r": -0.226,
+            "expectancy_r": -0.0755
+          },
+          {
+            "fold": 12,
+            "trades": 5,
+            "net_r": 1.468,
+            "expectancy_r": 0.2936
+          },
+          {
+            "fold": 13,
+            "trades": 6,
+            "net_r": 0.258,
+            "expectancy_r": 0.0429
+          },
+          {
+            "fold": 15,
+            "trades": 2,
+            "net_r": -0.202,
+            "expectancy_r": -0.1012
+          },
+          {
+            "fold": 16,
+            "trades": 4,
+            "net_r": -0.893,
+            "expectancy_r": -0.2232
+          },
+          {
+            "fold": 18,
+            "trades": 1,
+            "net_r": -0.81,
+            "expectancy_r": -0.8101
+          },
+          {
+            "fold": 19,
+            "trades": 1,
+            "net_r": -1.095,
+            "expectancy_r": -1.0951
+          },
+          {
+            "fold": 21,
+            "trades": 1,
+            "net_r": 1.835,
+            "expectancy_r": 1.8349
+          },
+          {
+            "fold": 22,
+            "trades": 4,
+            "net_r": 0.594,
+            "expectancy_r": 0.1486
+          },
+          {
+            "fold": 23,
+            "trades": 3,
+            "net_r": 1.742,
+            "expectancy_r": 0.5807
+          },
+          {
+            "fold": 24,
+            "trades": 2,
+            "net_r": 7.008,
+            "expectancy_r": 3.5039
+          },
+          {
+            "fold": 25,
+            "trades": 3,
+            "net_r": -1.952,
+            "expectancy_r": -0.6508
+          },
+          {
+            "fold": 26,
+            "trades": 2,
+            "net_r": 0.126,
+            "expectancy_r": 0.0632
+          },
+          {
+            "fold": 27,
+            "trades": 2,
+            "net_r": -1.108,
+            "expectancy_r": -0.5542
+          },
+          {
+            "fold": 28,
+            "trades": 2,
+            "net_r": -0.386,
+            "expectancy_r": -0.1931
+          },
+          {
+            "fold": 29,
+            "trades": 9,
+            "net_r": 3.964,
+            "expectancy_r": 0.4405
+          },
+          {
+            "fold": 30,
+            "trades": 8,
+            "net_r": 1.838,
+            "expectancy_r": 0.2297
+          },
+          {
+            "fold": 31,
+            "trades": 2,
+            "net_r": -0.889,
+            "expectancy_r": -0.4445
+          },
+          {
+            "fold": 32,
+            "trades": 1,
+            "net_r": -1.152,
+            "expectancy_r": -1.1524
+          },
+          {
+            "fold": 34,
+            "trades": 3,
+            "net_r": 1.096,
+            "expectancy_r": 0.3653
+          },
+          {
+            "fold": 35,
+            "trades": 4,
+            "net_r": -2.856,
+            "expectancy_r": -0.7141
+          },
+          {
+            "fold": 36,
+            "trades": 2,
+            "net_r": -2.476,
+            "expectancy_r": -1.2382
+          },
+          {
+            "fold": 37,
+            "trades": 3,
+            "net_r": -1.754,
+            "expectancy_r": -0.5846
+          },
+          {
+            "fold": 38,
+            "trades": 7,
+            "net_r": -2.811,
+            "expectancy_r": -0.4016
+          },
+          {
+            "fold": 39,
+            "trades": 1,
+            "net_r": 5.356,
+            "expectancy_r": 5.3563
+          },
+          {
+            "fold": 40,
+            "trades": 4,
+            "net_r": 0.399,
+            "expectancy_r": 0.0997
+          },
+          {
+            "fold": 41,
+            "trades": 1,
+            "net_r": -0.943,
+            "expectancy_r": -0.9434
+          },
+          {
+            "fold": 42,
+            "trades": 2,
+            "net_r": -0.588,
+            "expectancy_r": -0.294
+          },
+          {
+            "fold": 43,
+            "trades": 1,
+            "net_r": -0.119,
+            "expectancy_r": -0.1193
+          },
+          {
+            "fold": 44,
+            "trades": 4,
+            "net_r": -0.703,
+            "expectancy_r": -0.1757
+          },
+          {
+            "fold": 45,
+            "trades": 1,
+            "net_r": -0.665,
+            "expectancy_r": -0.665
+          }
+        ],
+        "exit_reasons": {
+          "signal": 109,
+          "stop": 18,
+          "end_of_data": 1
+        },
+        "regimes": {
+          "bull": 102,
+          "sideways": 23,
+          "bear": 3
+        },
+        "long": 128,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "4H",
+      "name": "baseline_old_long_short",
+      "metrics": {
+        "trades": 60,
+        "net_r": 1.53,
+        "avg_r": 0.0256,
+        "win_rate": 0.35,
+        "profit_factor": 1.078,
+        "max_dd_r": 9.05,
+        "avg_cost_r": 0.0812,
+        "folds_positive": 12,
+        "fold_count": 30,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 2,
+            "net_r": -0.432,
+            "expectancy_r": -0.2162
+          },
+          {
+            "fold": 2,
+            "trades": 2,
+            "net_r": -0.552,
+            "expectancy_r": -0.2762
+          },
+          {
+            "fold": 3,
+            "trades": 2,
+            "net_r": 1.621,
+            "expectancy_r": 0.8103
+          },
+          {
+            "fold": 4,
+            "trades": 3,
+            "net_r": -0.434,
+            "expectancy_r": -0.1448
+          },
+          {
+            "fold": 5,
+            "trades": 2,
+            "net_r": -1.923,
+            "expectancy_r": -0.9617
+          },
+          {
+            "fold": 8,
+            "trades": 1,
+            "net_r": -0.315,
+            "expectancy_r": -0.3148
+          },
+          {
+            "fold": 9,
+            "trades": 3,
+            "net_r": -0.588,
+            "expectancy_r": -0.1959
+          },
+          {
+            "fold": 13,
+            "trades": 1,
+            "net_r": 0.249,
+            "expectancy_r": 0.2486
+          },
+          {
+            "fold": 14,
+            "trades": 2,
+            "net_r": 0.219,
+            "expectancy_r": 0.1094
+          },
+          {
+            "fold": 15,
+            "trades": 2,
+            "net_r": -0.297,
+            "expectancy_r": -0.1484
+          },
+          {
+            "fold": 16,
+            "trades": 2,
+            "net_r": -0.09,
+            "expectancy_r": -0.0449
+          },
+          {
+            "fold": 17,
+            "trades": 1,
+            "net_r": 1.212,
+            "expectancy_r": 1.2118
+          },
+          {
+            "fold": 18,
+            "trades": 1,
+            "net_r": 0.661,
+            "expectancy_r": 0.6609
+          },
+          {
+            "fold": 19,
+            "trades": 3,
+            "net_r": -0.604,
+            "expectancy_r": -0.2013
+          },
+          {
+            "fold": 21,
+            "trades": 1,
+            "net_r": 0.338,
+            "expectancy_r": 0.3381
+          },
+          {
+            "fold": 22,
+            "trades": 2,
+            "net_r": -0.676,
+            "expectancy_r": -0.3381
+          },
+          {
+            "fold": 23,
+            "trades": 1,
+            "net_r": -0.429,
+            "expectancy_r": -0.4286
+          },
+          {
+            "fold": 24,
+            "trades": 1,
+            "net_r": -1.047,
+            "expectancy_r": -1.0467
+          },
+          {
+            "fold": 26,
+            "trades": 4,
+            "net_r": -1.743,
+            "expectancy_r": -0.4356
+          },
+          {
+            "fold": 27,
+            "trades": 2,
+            "net_r": -1.147,
+            "expectancy_r": -0.5733
+          },
+          {
+            "fold": 28,
+            "trades": 1,
+            "net_r": -0.059,
+            "expectancy_r": -0.0587
+          },
+          {
+            "fold": 29,
+            "trades": 2,
+            "net_r": -0.043,
+            "expectancy_r": -0.0215
+          },
+          {
+            "fold": 30,
+            "trades": 4,
+            "net_r": -1.809,
+            "expectancy_r": -0.4521
+          },
+          {
+            "fold": 31,
+            "trades": 1,
+            "net_r": -0.465,
+            "expectancy_r": -0.4645
+          },
+          {
+            "fold": 32,
+            "trades": 2,
+            "net_r": 0.757,
+            "expectancy_r": 0.3785
+          },
+          {
+            "fold": 34,
+            "trades": 1,
+            "net_r": 0.272,
+            "expectancy_r": 0.2723
+          },
+          {
+            "fold": 37,
+            "trades": 2,
+            "net_r": 0.904,
+            "expectancy_r": 0.4522
+          },
+          {
+            "fold": 39,
+            "trades": 2,
+            "net_r": 7.502,
+            "expectancy_r": 3.7511
+          },
+          {
+            "fold": 42,
+            "trades": 4,
+            "net_r": 0.239,
+            "expectancy_r": 0.0597
+          },
+          {
+            "fold": 43,
+            "trades": 3,
+            "net_r": 0.212,
+            "expectancy_r": 0.0707
+          }
+        ],
+        "exit_reasons": {
+          "signal": 49,
+          "stop": 9,
+          "end_of_data": 2
+        },
+        "regimes": {
+          "bear": 30,
+          "bull": 23,
+          "sideways": 7
+        },
+        "long": 23,
+        "short": 37
+      }
+    },
+    {
+      "timeframe": "4H",
+      "name": "spot_long_only",
+      "metrics": {
+        "trades": 23,
+        "net_r": 1.76,
+        "avg_r": 0.0767,
+        "win_rate": 0.3043,
+        "profit_factor": 1.257,
+        "max_dd_r": 6.01,
+        "avg_cost_r": 0.0675,
+        "folds_positive": 4,
+        "fold_count": 16,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 1,
+            "net_r": -0.284,
+            "expectancy_r": -0.2835
+          },
+          {
+            "fold": 2,
+            "trades": 2,
+            "net_r": -0.552,
+            "expectancy_r": -0.2762
+          },
+          {
+            "fold": 8,
+            "trades": 1,
+            "net_r": -0.315,
+            "expectancy_r": -0.3148
+          },
+          {
+            "fold": 9,
+            "trades": 1,
+            "net_r": -0.516,
+            "expectancy_r": -0.5157
+          },
+          {
+            "fold": 13,
+            "trades": 1,
+            "net_r": 0.249,
+            "expectancy_r": 0.2486
+          },
+          {
+            "fold": 16,
+            "trades": 2,
+            "net_r": -0.09,
+            "expectancy_r": -0.0449
+          },
+          {
+            "fold": 19,
+            "trades": 1,
+            "net_r": -0.296,
+            "expectancy_r": -0.2962
+          },
+          {
+            "fold": 21,
+            "trades": 1,
+            "net_r": 0.338,
+            "expectancy_r": 0.3381
+          },
+          {
+            "fold": 24,
+            "trades": 1,
+            "net_r": -1.047,
+            "expectancy_r": -1.0467
+          },
+          {
+            "fold": 26,
+            "trades": 1,
+            "net_r": -0.144,
+            "expectancy_r": -0.1445
+          },
+          {
+            "fold": 27,
+            "trades": 1,
+            "net_r": -1.037,
+            "expectancy_r": -1.0374
+          },
+          {
+            "fold": 29,
+            "trades": 2,
+            "net_r": -0.043,
+            "expectancy_r": -0.0215
+          },
+          {
+            "fold": 30,
+            "trades": 4,
+            "net_r": -1.809,
+            "expectancy_r": -0.4521
+          },
+          {
+            "fold": 31,
+            "trades": 1,
+            "net_r": -0.465,
+            "expectancy_r": -0.4645
+          },
+          {
+            "fold": 34,
+            "trades": 1,
+            "net_r": 0.272,
+            "expectancy_r": 0.2723
+          },
+          {
+            "fold": 39,
+            "trades": 2,
+            "net_r": 7.502,
+            "expectancy_r": 3.7511
+          }
+        ],
+        "exit_reasons": {
+          "signal": 20,
+          "stop": 3
+        },
+        "regimes": {
+          "bull": 21,
+          "bear": 1,
+          "sideways": 1
+        },
+        "long": 23,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "4H",
+      "name": "cost_gate_max_0.15",
+      "metrics": {
+        "trades": 23,
+        "net_r": -1.71,
+        "avg_r": -0.0743,
+        "win_rate": 0.3043,
+        "profit_factor": 0.751,
+        "max_dd_r": 6.01,
+        "avg_cost_r": 0.0652,
+        "folds_positive": 4,
+        "fold_count": 16,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 1,
+            "net_r": -0.284,
+            "expectancy_r": -0.2835
+          },
+          {
+            "fold": 2,
+            "trades": 2,
+            "net_r": -0.552,
+            "expectancy_r": -0.2762
+          },
+          {
+            "fold": 8,
+            "trades": 1,
+            "net_r": -0.315,
+            "expectancy_r": -0.3148
+          },
+          {
+            "fold": 9,
+            "trades": 1,
+            "net_r": -0.516,
+            "expectancy_r": -0.5157
+          },
+          {
+            "fold": 13,
+            "trades": 1,
+            "net_r": 0.249,
+            "expectancy_r": 0.2486
+          },
+          {
+            "fold": 16,
+            "trades": 2,
+            "net_r": -0.09,
+            "expectancy_r": -0.0449
+          },
+          {
+            "fold": 19,
+            "trades": 1,
+            "net_r": -0.296,
+            "expectancy_r": -0.2962
+          },
+          {
+            "fold": 21,
+            "trades": 1,
+            "net_r": 0.338,
+            "expectancy_r": 0.3381
+          },
+          {
+            "fold": 24,
+            "trades": 1,
+            "net_r": -1.047,
+            "expectancy_r": -1.0467
+          },
+          {
+            "fold": 26,
+            "trades": 1,
+            "net_r": -0.144,
+            "expectancy_r": -0.1445
+          },
+          {
+            "fold": 27,
+            "trades": 1,
+            "net_r": -1.037,
+            "expectancy_r": -1.0374
+          },
+          {
+            "fold": 29,
+            "trades": 2,
+            "net_r": -0.043,
+            "expectancy_r": -0.0215
+          },
+          {
+            "fold": 30,
+            "trades": 4,
+            "net_r": -1.809,
+            "expectancy_r": -0.4521
+          },
+          {
+            "fold": 31,
+            "trades": 1,
+            "net_r": -0.465,
+            "expectancy_r": -0.4645
+          },
+          {
+            "fold": 34,
+            "trades": 1,
+            "net_r": 0.272,
+            "expectancy_r": 0.2723
+          },
+          {
+            "fold": 39,
+            "trades": 2,
+            "net_r": 4.029,
+            "expectancy_r": 2.0145
+          }
+        ],
+        "exit_reasons": {
+          "signal": 20,
+          "stop": 3
+        },
+        "regimes": {
+          "bull": 21,
+          "bear": 1,
+          "sideways": 1
+        },
+        "long": 23,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "4H",
+      "name": "min_hold_bars_4",
+      "metrics": {
+        "trades": 23,
+        "net_r": 0.91,
+        "avg_r": 0.0397,
+        "win_rate": 0.3043,
+        "profit_factor": 1.118,
+        "max_dd_r": 6.86,
+        "avg_cost_r": 0.0675,
+        "folds_positive": 4,
+        "fold_count": 16,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 1,
+            "net_r": -0.257,
+            "expectancy_r": -0.2566
+          },
+          {
+            "fold": 2,
+            "trades": 2,
+            "net_r": -0.552,
+            "expectancy_r": -0.2762
+          },
+          {
+            "fold": 8,
+            "trades": 1,
+            "net_r": -0.315,
+            "expectancy_r": -0.3148
+          },
+          {
+            "fold": 9,
+            "trades": 1,
+            "net_r": -0.516,
+            "expectancy_r": -0.5157
+          },
+          {
+            "fold": 13,
+            "trades": 1,
+            "net_r": 0.249,
+            "expectancy_r": 0.2486
+          },
+          {
+            "fold": 16,
+            "trades": 2,
+            "net_r": -0.09,
+            "expectancy_r": -0.0449
+          },
+          {
+            "fold": 19,
+            "trades": 1,
+            "net_r": -0.296,
+            "expectancy_r": -0.2962
+          },
+          {
+            "fold": 21,
+            "trades": 1,
+            "net_r": 0.338,
+            "expectancy_r": 0.3381
+          },
+          {
+            "fold": 24,
+            "trades": 1,
+            "net_r": -1.047,
+            "expectancy_r": -1.0467
+          },
+          {
+            "fold": 26,
+            "trades": 1,
+            "net_r": -0.144,
+            "expectancy_r": -0.1445
+          },
+          {
+            "fold": 27,
+            "trades": 1,
+            "net_r": -1.037,
+            "expectancy_r": -1.0374
+          },
+          {
+            "fold": 29,
+            "trades": 2,
+            "net_r": -0.043,
+            "expectancy_r": -0.0215
+          },
+          {
+            "fold": 30,
+            "trades": 4,
+            "net_r": -2.686,
+            "expectancy_r": -0.6714
+          },
+          {
+            "fold": 31,
+            "trades": 1,
+            "net_r": -0.465,
+            "expectancy_r": -0.4645
+          },
+          {
+            "fold": 34,
+            "trades": 1,
+            "net_r": 0.272,
+            "expectancy_r": 0.2723
+          },
+          {
+            "fold": 39,
+            "trades": 2,
+            "net_r": 7.502,
+            "expectancy_r": 3.7511
+          }
+        ],
+        "exit_reasons": {
+          "signal": 19,
+          "stop": 4
+        },
+        "regimes": {
+          "bull": 21,
+          "bear": 1,
+          "sideways": 1
+        },
+        "long": 23,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "4H",
+      "name": "trail_atr_2",
+      "metrics": {
+        "trades": 28,
+        "net_r": 8.33,
+        "avg_r": 0.2976,
+        "win_rate": 0.3214,
+        "profit_factor": 1.999,
+        "max_dd_r": 6.13,
+        "avg_cost_r": 0.0683,
+        "folds_positive": 5,
+        "fold_count": 16,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 1,
+            "net_r": -0.553,
+            "expectancy_r": -0.5532
+          },
+          {
+            "fold": 2,
+            "trades": 2,
+            "net_r": 1.145,
+            "expectancy_r": 0.5723
+          },
+          {
+            "fold": 8,
+            "trades": 1,
+            "net_r": -0.112,
+            "expectancy_r": -0.1119
+          },
+          {
+            "fold": 9,
+            "trades": 1,
+            "net_r": -0.335,
+            "expectancy_r": -0.3354
+          },
+          {
+            "fold": 13,
+            "trades": 1,
+            "net_r": -0.105,
+            "expectancy_r": -0.1052
+          },
+          {
+            "fold": 16,
+            "trades": 2,
+            "net_r": -0.677,
+            "expectancy_r": -0.3384
+          },
+          {
+            "fold": 19,
+            "trades": 2,
+            "net_r": -0.454,
+            "expectancy_r": -0.2268
+          },
+          {
+            "fold": 21,
+            "trades": 2,
+            "net_r": 0.793,
+            "expectancy_r": 0.3967
+          },
+          {
+            "fold": 24,
+            "trades": 2,
+            "net_r": -1.345,
+            "expectancy_r": -0.6723
+          },
+          {
+            "fold": 26,
+            "trades": 1,
+            "net_r": -0.306,
+            "expectancy_r": -0.3059
+          },
+          {
+            "fold": 27,
+            "trades": 1,
+            "net_r": -0.5,
+            "expectancy_r": -0.4996
+          },
+          {
+            "fold": 29,
+            "trades": 2,
+            "net_r": -0.128,
+            "expectancy_r": -0.0642
+          },
+          {
+            "fold": 30,
+            "trades": 6,
+            "net_r": 1.622,
+            "expectancy_r": 0.2703
+          },
+          {
+            "fold": 31,
+            "trades": 1,
+            "net_r": -0.538,
+            "expectancy_r": -0.5383
+          },
+          {
+            "fold": 34,
+            "trades": 1,
+            "net_r": 0.092,
+            "expectancy_r": 0.0917
+          },
+          {
+            "fold": 39,
+            "trades": 2,
+            "net_r": 9.733,
+            "expectancy_r": 4.8665
+          }
+        ],
+        "exit_reasons": {
+          "trail": 27,
+          "stop": 1
+        },
+        "regimes": {
+          "bull": 25,
+          "bear": 2,
+          "sideways": 1
+        },
+        "long": 28,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "4H",
+      "name": "trail_atr_3",
+      "metrics": {
+        "trades": 23,
+        "net_r": 8.16,
+        "avg_r": 0.3546,
+        "win_rate": 0.3043,
+        "profit_factor": 1.77,
+        "max_dd_r": 8.7,
+        "avg_cost_r": 0.0678,
+        "folds_positive": 5,
+        "fold_count": 16,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 1,
+            "net_r": -0.857,
+            "expectancy_r": -0.8566
+          },
+          {
+            "fold": 2,
+            "trades": 2,
+            "net_r": 0.453,
+            "expectancy_r": 0.2265
+          },
+          {
+            "fold": 8,
+            "trades": 1,
+            "net_r": -0.395,
+            "expectancy_r": -0.3947
+          },
+          {
+            "fold": 9,
+            "trades": 1,
+            "net_r": -0.763,
+            "expectancy_r": -0.7629
+          },
+          {
+            "fold": 13,
+            "trades": 1,
+            "net_r": -0.147,
+            "expectancy_r": -0.1471
+          },
+          {
+            "fold": 16,
+            "trades": 2,
+            "net_r": -1.493,
+            "expectancy_r": -0.7466
+          },
+          {
+            "fold": 19,
+            "trades": 1,
+            "net_r": -0.501,
+            "expectancy_r": -0.5011
+          },
+          {
+            "fold": 21,
+            "trades": 1,
+            "net_r": 0.038,
+            "expectancy_r": 0.0382
+          },
+          {
+            "fold": 24,
+            "trades": 1,
+            "net_r": -1.047,
+            "expectancy_r": -1.0467
+          },
+          {
+            "fold": 26,
+            "trades": 1,
+            "net_r": -0.645,
+            "expectancy_r": -0.6449
+          },
+          {
+            "fold": 27,
+            "trades": 1,
+            "net_r": -0.751,
+            "expectancy_r": -0.7508
+          },
+          {
+            "fold": 29,
+            "trades": 2,
+            "net_r": -0.437,
+            "expectancy_r": -0.2187
+          },
+          {
+            "fold": 30,
+            "trades": 4,
+            "net_r": 5.856,
+            "expectancy_r": 1.4641
+          },
+          {
+            "fold": 31,
+            "trades": 1,
+            "net_r": -0.887,
+            "expectancy_r": -0.8871
+          },
+          {
+            "fold": 34,
+            "trades": 1,
+            "net_r": 1.538,
+            "expectancy_r": 1.538
+          },
+          {
+            "fold": 39,
+            "trades": 2,
+            "net_r": 8.193,
+            "expectancy_r": 4.0965
+          }
+        ],
+        "exit_reasons": {
+          "trail": 18,
+          "stop": 4,
+          "end_of_data": 1
+        },
+        "regimes": {
+          "bull": 21,
+          "bear": 1,
+          "sideways": 1
+        },
+        "long": 23,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "4H",
+      "name": "limit_entry_timeout_8",
+      "metrics": {
+        "trades": 6,
+        "net_r": 0.35,
+        "avg_r": 0.0588,
+        "win_rate": 0.5,
+        "profit_factor": 1.469,
+        "max_dd_r": 0.75,
+        "avg_cost_r": 0.0388,
+        "folds_positive": 2,
+        "fold_count": 4,
+        "per_fold": [
+          {
+            "fold": 16,
+            "trades": 1,
+            "net_r": 0.615,
+            "expectancy_r": 0.6149
+          },
+          {
+            "fold": 24,
+            "trades": 1,
+            "net_r": -0.407,
+            "expectancy_r": -0.4068
+          },
+          {
+            "fold": 27,
+            "trades": 1,
+            "net_r": -0.161,
+            "expectancy_r": -0.1613
+          },
+          {
+            "fold": 30,
+            "trades": 3,
+            "net_r": 0.306,
+            "expectancy_r": 0.102
+          }
+        ],
+        "exit_reasons": {
+          "signal": 6
+        },
+        "regimes": {
+          "bull": 5,
+          "bear": 1
+        },
+        "long": 6,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "4H",
+      "name": "regime_htf_4h_ema20",
+      "metrics": {
+        "trades": 16,
+        "net_r": 3.93,
+        "avg_r": 0.2457,
+        "win_rate": 0.375,
+        "profit_factor": 2.057,
+        "max_dd_r": 2.85,
+        "avg_cost_r": 0.0642,
+        "folds_positive": 4,
+        "fold_count": 13,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 1,
+            "net_r": -0.284,
+            "expectancy_r": -0.2835
+          },
+          {
+            "fold": 2,
+            "trades": 1,
+            "net_r": -0.336,
+            "expectancy_r": -0.3359
+          },
+          {
+            "fold": 9,
+            "trades": 1,
+            "net_r": -0.516,
+            "expectancy_r": -0.5157
+          },
+          {
+            "fold": 13,
+            "trades": 1,
+            "net_r": 0.249,
+            "expectancy_r": 0.2486
+          },
+          {
+            "fold": 16,
+            "trades": 2,
+            "net_r": -0.09,
+            "expectancy_r": -0.0449
+          },
+          {
+            "fold": 21,
+            "trades": 1,
+            "net_r": 0.338,
+            "expectancy_r": 0.3381
+          },
+          {
+            "fold": 26,
+            "trades": 1,
+            "net_r": -0.144,
+            "expectancy_r": -0.1445
+          },
+          {
+            "fold": 27,
+            "trades": 1,
+            "net_r": -1.037,
+            "expectancy_r": -1.0374
+          },
+          {
+            "fold": 29,
+            "trades": 2,
+            "net_r": -0.043,
+            "expectancy_r": -0.0215
+          },
+          {
+            "fold": 30,
+            "trades": 2,
+            "net_r": -0.526,
+            "expectancy_r": -0.2628
+          },
+          {
+            "fold": 31,
+            "trades": 1,
+            "net_r": -0.465,
+            "expectancy_r": -0.4645
+          },
+          {
+            "fold": 34,
+            "trades": 1,
+            "net_r": 0.272,
+            "expectancy_r": 0.2723
+          },
+          {
+            "fold": 39,
+            "trades": 1,
+            "net_r": 6.513,
+            "expectancy_r": 6.5127
+          }
+        ],
+        "exit_reasons": {
+          "signal": 15,
+          "stop": 1
+        },
+        "regimes": {
+          "bull": 15,
+          "bear": 1
+        },
+        "long": 16,
+        "short": 0
+      }
+    },
+    {
+      "timeframe": "4H",
+      "name": "cooldown_bars_4",
+      "metrics": {
+        "trades": 22,
+        "net_r": 1.97,
+        "avg_r": 0.0893,
+        "win_rate": 0.3182,
+        "profit_factor": 1.294,
+        "max_dd_r": 5.81,
+        "avg_cost_r": 0.0659,
+        "folds_positive": 4,
+        "fold_count": 16,
+        "per_fold": [
+          {
+            "fold": 0,
+            "trades": 1,
+            "net_r": -0.284,
+            "expectancy_r": -0.2835
+          },
+          {
+            "fold": 2,
+            "trades": 2,
+            "net_r": -0.552,
+            "expectancy_r": -0.2762
+          },
+          {
+            "fold": 8,
+            "trades": 1,
+            "net_r": -0.315,
+            "expectancy_r": -0.3148
+          },
+          {
+            "fold": 9,
+            "trades": 1,
+            "net_r": -0.516,
+            "expectancy_r": -0.5157
+          },
+          {
+            "fold": 13,
+            "trades": 1,
+            "net_r": 0.249,
+            "expectancy_r": 0.2486
+          },
+          {
+            "fold": 16,
+            "trades": 2,
+            "net_r": -0.09,
+            "expectancy_r": -0.0449
+          },
+          {
+            "fold": 19,
+            "trades": 1,
+            "net_r": -0.296,
+            "expectancy_r": -0.2962
+          },
+          {
+            "fold": 21,
+            "trades": 1,
+            "net_r": 0.338,
+            "expectancy_r": 0.3381
+          },
+          {
+            "fold": 24,
+            "trades": 1,
+            "net_r": -1.047,
+            "expectancy_r": -1.0467
+          },
+          {
+            "fold": 26,
+            "trades": 1,
+            "net_r": -0.144,
+            "expectancy_r": -0.1445
+          },
+          {
+            "fold": 27,
+            "trades": 1,
+            "net_r": -1.037,
+            "expectancy_r": -1.0374
+          },
+          {
+            "fold": 29,
+            "trades": 2,
+            "net_r": -0.043,
+            "expectancy_r": -0.0215
+          },
+          {
+            "fold": 30,
+            "trades": 3,
+            "net_r": -1.607,
+            "expectancy_r": -0.5357
+          },
+          {
+            "fold": 31,
+            "trades": 1,
+            "net_r": -0.465,
+            "expectancy_r": -0.4645
+          },
+          {
+            "fold": 34,
+            "trades": 1,
+            "net_r": 0.272,
+            "expectancy_r": 0.2723
+          },
+          {
+            "fold": 39,
+            "trades": 2,
+            "net_r": 7.502,
+            "expectancy_r": 3.7511
+          }
+        ],
+        "exit_reasons": {
+          "signal": 19,
+          "stop": 3
+        },
+        "regimes": {
+          "bull": 20,
+          "bear": 1,
+          "sideways": 1
+        },
+        "long": 22,
+        "short": 0
+      }
+    }
+  ],
+  "grid_15m": {
+    "pullback_windows": [
+      4,
+      8,
+      12
+    ],
+    "swing_lookbacks": [
+      5,
+      10,
+      20
+    ],
+    "cells": {
+      "4,5": {
+        "net_r": -12.73,
+        "trades": 65,
+        "avg_r": -0.1958,
+        "max_dd_r": 17.6,
+        "folds_positive": 1,
+        "fold_count": 7
+      },
+      "4,10": {
+        "net_r": -13.82,
+        "trades": 65,
+        "avg_r": -0.2127,
+        "max_dd_r": 18.52,
+        "folds_positive": 1,
+        "fold_count": 7
+      },
+      "4,20": {
+        "net_r": -12.62,
+        "trades": 65,
+        "avg_r": -0.1942,
+        "max_dd_r": 16.86,
+        "folds_positive": 2,
+        "fold_count": 7
+      },
+      "8,5": {
+        "net_r": -14.6,
+        "trades": 82,
+        "avg_r": -0.1781,
+        "max_dd_r": 18.68,
+        "folds_positive": 2,
+        "fold_count": 7
+      },
+      "8,10": {
+        "net_r": -17.82,
+        "trades": 82,
+        "avg_r": -0.2174,
+        "max_dd_r": 21.6,
+        "folds_positive": 1,
+        "fold_count": 7
+      },
+      "8,20": {
+        "net_r": -15.68,
+        "trades": 82,
+        "avg_r": -0.1912,
+        "max_dd_r": 19.12,
+        "folds_positive": 1,
+        "fold_count": 7
+      },
+      "12,5": {
+        "net_r": -18.71,
+        "trades": 86,
+        "avg_r": -0.2175,
+        "max_dd_r": 20.85,
+        "folds_positive": 2,
+        "fold_count": 7
+      },
+      "12,10": {
+        "net_r": -21.28,
+        "trades": 86,
+        "avg_r": -0.2474,
+        "max_dd_r": 23.43,
+        "folds_positive": 1,
+        "fold_count": 7
+      },
+      "12,20": {
+        "net_r": -18.22,
+        "trades": 86,
+        "avg_r": -0.2118,
+        "max_dd_r": 20.53,
+        "folds_positive": 1,
+        "fold_count": 7
+      }
+    },
+    "chosen": {
+      "pullback_window": 8,
+      "swing_lookback": 10,
+      "reason": "fallback default (no eligible cell)"
+    }
+  },
+  "grid_final": {
+    "pullback_windows": [
+      4,
+      8,
+      12
+    ],
+    "swing_lookbacks": [
+      5,
+      10,
+      20
+    ],
+    "cells": {
+      "4,5": {
+        "net_r": 12.82,
+        "trades": 115,
+        "avg_r": 0.1114,
+        "max_dd_r": 11.57,
+        "folds_positive": 13,
+        "fold_count": 35
+      },
+      "4,10": {
+        "net_r": 12.98,
+        "trades": 115,
+        "avg_r": 0.1129,
+        "max_dd_r": 11.53,
+        "folds_positive": 13,
+        "fold_count": 35
+      },
+      "4,20": {
+        "net_r": 9.09,
+        "trades": 115,
+        "avg_r": 0.079,
+        "max_dd_r": 10.68,
+        "folds_positive": 13,
+        "fold_count": 35
+      },
+      "8,5": {
+        "net_r": 15.56,
+        "trades": 177,
+        "avg_r": 0.0879,
+        "max_dd_r": 17.95,
+        "folds_positive": 15,
+        "fold_count": 40
+      },
+      "8,10": {
+        "net_r": 15.81,
+        "trades": 176,
+        "avg_r": 0.0898,
+        "max_dd_r": 15.33,
+        "folds_positive": 16,
+        "fold_count": 40
+      },
+      "8,20": {
+        "net_r": 11.39,
+        "trades": 176,
+        "avg_r": 0.0647,
+        "max_dd_r": 13.24,
+        "folds_positive": 16,
+        "fold_count": 40
+      },
+      "12,5": {
+        "net_r": 13.2,
+        "trades": 184,
+        "avg_r": 0.0717,
+        "max_dd_r": 18.77,
+        "folds_positive": 17,
+        "fold_count": 40
+      },
+      "12,10": {
+        "net_r": 13.86,
+        "trades": 183,
+        "avg_r": 0.0757,
+        "max_dd_r": 16.01,
+        "folds_positive": 17,
+        "fold_count": 40
+      },
+      "12,20": {
+        "net_r": 9.95,
+        "trades": 183,
+        "avg_r": 0.0544,
+        "max_dd_r": 13.67,
+        "folds_positive": 17,
+        "fold_count": 40
+      }
+    },
+    "chosen": {
+      "pullback_window": 8,
+      "swing_lookback": 10,
+      "reason": "interior plateau; all 4 neighbours positive, avg +13.45R"
+    }
+  },
+  "final_name": "1H:trail_atr_2[pullback_window=8,swing_lookback=10]",
+  "final_full": {
+    "trades": 178,
+    "net_r": 17.08,
+    "avg_r": 0.0959,
+    "win_rate": 0.3427,
+    "profit_factor": 1.253,
+    "max_dd_r": 15.33,
+    "avg_cost_r": 0.1771,
+    "folds_positive": 17,
+    "fold_count": 41,
+    "per_fold": [
+      {
+        "fold": 0,
+        "trades": 5,
+        "net_r": -1.263,
+        "expectancy_r": -0.2526
+      },
+      {
+        "fold": 1,
+        "trades": 5,
+        "net_r": 15.241,
+        "expectancy_r": 3.0481
+      },
+      {
+        "fold": 2,
+        "trades": 4,
+        "net_r": 2.514,
+        "expectancy_r": 0.6286
+      },
+      {
+        "fold": 4,
+        "trades": 4,
+        "net_r": -3.059,
+        "expectancy_r": -0.7647
+      },
+      {
+        "fold": 5,
+        "trades": 2,
+        "net_r": -0.546,
+        "expectancy_r": -0.273
+      },
+      {
+        "fold": 7,
+        "trades": 9,
+        "net_r": 2.111,
+        "expectancy_r": 0.2346
+      },
+      {
+        "fold": 8,
+        "trades": 8,
+        "net_r": -2.679,
+        "expectancy_r": -0.3349
+      },
+      {
+        "fold": 9,
+        "trades": 5,
+        "net_r": 2.046,
+        "expectancy_r": 0.4091
+      },
+      {
+        "fold": 10,
+        "trades": 4,
+        "net_r": -0.048,
+        "expectancy_r": -0.0121
+      },
+      {
+        "fold": 11,
+        "trades": 3,
+        "net_r": -1.348,
+        "expectancy_r": -0.4492
+      },
+      {
+        "fold": 12,
+        "trades": 7,
+        "net_r": 2.707,
+        "expectancy_r": 0.3868
+      },
+      {
+        "fold": 13,
+        "trades": 7,
+        "net_r": -0.878,
+        "expectancy_r": -0.1254
+      },
+      {
+        "fold": 15,
+        "trades": 3,
+        "net_r": -1.283,
+        "expectancy_r": -0.4277
+      },
+      {
+        "fold": 16,
+        "trades": 4,
+        "net_r": -1.008,
+        "expectancy_r": -0.2521
+      },
+      {
+        "fold": 18,
+        "trades": 1,
+        "net_r": -0.59,
+        "expectancy_r": -0.5895
+      },
+      {
+        "fold": 19,
+        "trades": 2,
+        "net_r": -1.343,
+        "expectancy_r": -0.6713
+      },
+      {
+        "fold": 21,
+        "trades": 1,
+        "net_r": 1.268,
+        "expectancy_r": 1.2678
+      },
+      {
+        "fold": 22,
+        "trades": 6,
+        "net_r": 0.279,
+        "expectancy_r": 0.0465
+      },
+      {
+        "fold": 23,
+        "trades": 6,
+        "net_r": 4.191,
+        "expectancy_r": 0.6985
+      },
+      {
+        "fold": 24,
+        "trades": 3,
+        "net_r": 7.816,
+        "expectancy_r": 2.6053
+      },
+      {
+        "fold": 25,
+        "trades": 3,
+        "net_r": -2.57,
+        "expectancy_r": -0.8565
+      },
+      {
+        "fold": 26,
+        "trades": 3,
+        "net_r": -0.585,
+        "expectancy_r": -0.1951
+      },
+      {
+        "fold": 27,
+        "trades": 3,
+        "net_r": -0.202,
+        "expectancy_r": -0.0672
+      },
+      {
+        "fold": 28,
+        "trades": 3,
+        "net_r": -1.697,
+        "expectancy_r": -0.5656
+      },
+      {
+        "fold": 29,
+        "trades": 14,
+        "net_r": 1.201,
+        "expectancy_r": 0.0858
+      },
+      {
+        "fold": 30,
+        "trades": 10,
+        "net_r": 2.511,
+        "expectancy_r": 0.2511
+      },
+      {
+        "fold": 31,
+        "trades": 3,
+        "net_r": -1.892,
+        "expectancy_r": -0.6306
+      },
+      {
+        "fold": 32,
+        "trades": 2,
+        "net_r": -2.091,
+        "expectancy_r": -1.0453
+      },
+      {
+        "fold": 34,
+        "trades": 4,
+        "net_r": 1.09,
+        "expectancy_r": 0.2726
+      },
+      {
+        "fold": 35,
+        "trades": 5,
+        "net_r": -2.087,
+        "expectancy_r": -0.4174
+      },
+      {
+        "fold": 36,
+        "trades": 2,
+        "net_r": -2.27,
+        "expectancy_r": -1.1349
+      },
+      {
+        "fold": 37,
+        "trades": 4,
+        "net_r": -1.074,
+        "expectancy_r": -0.2684
+      },
+      {
+        "fold": 38,
+        "trades": 10,
+        "net_r": -2.476,
+        "expectancy_r": -0.2476
+      },
+      {
+        "fold": 39,
+        "trades": 3,
+        "net_r": 2.502,
+        "expectancy_r": 0.834
+      },
+      {
+        "fold": 40,
+        "trades": 7,
+        "net_r": -1.283,
+        "expectancy_r": -0.1834
+      },
+      {
+        "fold": 41,
+        "trades": 2,
+        "net_r": 1.267,
+        "expectancy_r": 0.6333
+      },
+      {
+        "fold": 42,
+        "trades": 2,
+        "net_r": 2.3,
+        "expectancy_r": 1.1498
+      },
+      {
+        "fold": 43,
+        "trades": 1,
+        "net_r": -0.154,
+        "expectancy_r": -0.1535
+      },
+      {
+        "fold": 44,
+        "trades": 4,
+        "net_r": 0.848,
+        "expectancy_r": 0.2119
+      },
+      {
+        "fold": 45,
+        "trades": 2,
+        "net_r": -1.658,
+        "expectancy_r": -0.8289
+      },
+      {
+        "fold": 46,
+        "trades": 2,
+        "net_r": 1.269,
+        "expectancy_r": 0.6343
+      }
+    ],
+    "exit_reasons": {
+      "trail": 170,
+      "stop": 7,
+      "end_of_data": 1
+    },
+    "regimes": {
+      "bull": 137,
+      "sideways": 32,
+      "bear": 9
+    },
+    "long": 178,
+    "short": 0
+  },
+  "final_holdout": {
+    "trades": 1,
+    "net_r": 2.51,
+    "avg_r": 2.5117,
+    "win_rate": 1.0,
+    "profit_factor": null,
+    "max_dd_r": -0.0,
+    "avg_cost_r": 0.2586,
+    "folds_positive": 1,
+    "fold_count": 1,
+    "per_fold": [
+      {
+        "fold": 46,
+        "trades": 1,
+        "net_r": 2.512,
+        "expectancy_r": 2.5117
+      }
+    ],
+    "exit_reasons": {
+      "trail": 1
+    },
+    "regimes": {
+      "bear": 1
+    },
+    "long": 1,
+    "short": 0
+  }
+}
