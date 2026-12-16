@@ -98,6 +98,14 @@ class RiskParams:
     # within limit_timeout_bars, paying the maker fee instead of the taker fee.
     limit_entry: bool = False
     limit_timeout_bars: int = 8
+    # Higher-timeframe trend filter expressed on the current timeframe:
+    # EMA(close, htf_ema_bars) must be rising (longs) / falling (shorts) over
+    # htf_slope_bars. 0 disables the filter.
+    htf_ema_bars: int = 0
+    htf_slope_bars: int = 16
+    # Minimum volatility filter: ATR/close must be at least this fraction.
+    # 0 disables the filter.
+    min_vol_pct: float = 0.0
 
     def __post_init__(self) -> None:
         if self.stop_atr <= 0 or self.take_profit_atr < 0:
@@ -112,6 +120,7 @@ class RiskParams:
             ("max_cost_r", self.max_cost_r),
             ("min_stop_pct", self.min_stop_pct),
             ("min_stop_atr", self.min_stop_atr),
+            ("min_vol_pct", self.min_vol_pct),
         ):
             if not math.isfinite(value):
                 raise ValueError(f"{name} must be finite, got {value!r}")
@@ -123,6 +132,7 @@ class RiskParams:
             ("max_cost_r", self.max_cost_r),
             ("min_stop_pct", self.min_stop_pct),
             ("min_stop_atr", self.min_stop_atr),
+            ("min_vol_pct", self.min_vol_pct),
         ):
             if value < 0:
                 raise ValueError(f"{name} must be non-negative")
@@ -134,6 +144,10 @@ class RiskParams:
             raise ValueError("min_hold_bars must be non-negative")
         if self.limit_timeout_bars < 1:
             raise ValueError("limit_timeout_bars must be >= 1")
+        if self.htf_ema_bars < 0:
+            raise ValueError("htf_ema_bars must be non-negative")
+        if self.htf_slope_bars < 1:
+            raise ValueError("htf_slope_bars must be >= 1")
         if self.intrabar_priority not in {"stop_first", "target_first"}:
             raise ValueError("intrabar_priority must be 'stop_first' or 'target_first'")
 
@@ -360,6 +374,10 @@ class Candidate:
             base += "|no_signal_exit"
         if self.risk.limit_entry:
             base += f"|limit={self.risk.limit_timeout_bars}"
+        if self.risk.htf_ema_bars > 0:
+            base += f"|htf={self.risk.htf_ema_bars}/{self.risk.htf_slope_bars}"
+        if self.risk.min_vol_pct > 0:
+            base += f"|min_vol={self.risk.min_vol_pct:g}"
         return base
 
 

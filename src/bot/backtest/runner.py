@@ -76,6 +76,11 @@ def warmup_bars(candidate: Candidate) -> int:
     if candidate.strategy.name == "15_min_trade":
         # EMA 200 cloud plus the BX Trender RSI/T3 warm-up chain.
         needed = max(needed, 200 + 60)
+        if candidate.risk.htf_ema_bars > 0:
+            needed = max(
+                needed,
+                int(candidate.risk.htf_ema_bars) + int(candidate.risk.htf_slope_bars),
+            )
     return int(needed) + 5
 
 

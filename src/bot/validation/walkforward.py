@@ -29,6 +29,7 @@ import pandas as pd
 from bot.backtest.costs import Costs
 from bot.backtest.engine import BacktestResult
 from bot.backtest.runner import CandidateResult, run_candidate, warmup_bars
+from bot.features.regimes import label_regimes
 from bot.strategies.base import Candidate
 
 EPS = 1e-12
@@ -129,6 +130,12 @@ def walk_forward(
         return OOSResult(trades=pd.DataFrame(), config=cfg, notes=["empty frame"])
 
     index = frame.reset_index(drop=True)
+    regime_labels = label_regimes(index) if "close" in index else None
+    regime_lookup = (
+        pd.Series(regime_labels.to_numpy(), index=index["ts"].to_numpy())
+        if regime_labels is not None
+        else None
+    )
     folds: list[Fold] = []
     collected: list[pd.DataFrame] = []
     trials = 0
@@ -202,7 +209,14 @@ def walk_forward(
             trades["params"] = ",".join(
                 f"{k}={v}" for k, v in sorted(best.candidate.strategy.params.items())
             )
-            trades["regime"] = ""
+            if regime_lookup is not None:
+                trades["regime"] = (
+                    regime_lookup.reindex(trades["entry_ts"].to_numpy())
+                    .fillna("sideways")
+                    .to_numpy()
+                )
+            else:
+                trades["regime"] = "sideways"
             collected.append(trades)
             bars_tested += len(test_slice)
 

@@ -88,6 +88,38 @@ def compute_indicators(df: pd.DataFrame) -> FifteenMinIndicators:
     )
 
 
+def regime_filters(
+    df: pd.DataFrame, risk: RiskParams
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Causal entry filters: (htf_long_ok, htf_short_ok, vol_ok).
+
+    The higher-timeframe trend is an EMA on the current timeframe whose slope
+    is measured over ``htf_slope_bars``; both series use only bars <= t. The
+    volatility filter requires ATR/close >= ``min_vol_pct``.
+    """
+    n = len(df)
+    if n == 0:
+        empty = np.zeros(0, dtype=bool)
+        return empty, empty, empty
+    close = df["close"].astype("float64")
+    if int(risk.htf_ema_bars) > 0:
+        htf_ema = ema(close, int(risk.htf_ema_bars))
+        slope = htf_ema.diff(int(risk.htf_slope_bars))
+        valid = htf_ema.notna()
+        htf_long = ((slope > 0) & valid).fillna(False).to_numpy(dtype=bool)
+        htf_short = ((slope < 0) & valid).fillna(False).to_numpy(dtype=bool)
+    else:
+        htf_long = np.ones(n, dtype=bool)
+        htf_short = np.ones(n, dtype=bool)
+    if float(risk.min_vol_pct) > 0:
+        atr_values = atr(df["high"], df["low"], df["close"], risk.atr_n)
+        atr_pct = atr_values / close
+        vol_ok = (atr_pct >= float(risk.min_vol_pct)).fillna(False).to_numpy(dtype=bool)
+    else:
+        vol_ok = np.ones(n, dtype=bool)
+    return htf_long, htf_short, vol_ok
+
+
 class FifteenMinTrade(Strategy):
     name = "15_min_trade"
     display_name = "15 Min Trade"
@@ -184,6 +216,7 @@ class FifteenMinTrade(Strategy):
         atr_values = atr(df["high"], df["low"], df["close"], resolved.atr_n).to_numpy(
             dtype="float64"
         )
+        htf_long_ok, htf_short_ok, vol_ok = regime_filters(df, resolved)
 
         n = len(df)
         position = np.zeros(n, dtype="int8")
@@ -237,6 +270,8 @@ class FifteenMinTrade(Strategy):
                 and trend_green[i]
                 and np.isfinite(slow[i])
                 and close[i] > slow[i]
+                and htf_long_ok[i]
+                and vol_ok[i]
             )
             short_ok = (
                 bear_align[i]
@@ -245,6 +280,8 @@ class FifteenMinTrade(Strategy):
                 and trend_red[i]
                 and np.isfinite(fast[i])
                 and close[i] < fast[i]
+                and htf_short_ok[i]
+                and vol_ok[i]
             )
             if long_ok:
                 pos = LONG

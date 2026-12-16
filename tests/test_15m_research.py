@@ -11,7 +11,7 @@ import pytest
 
 from bot.backtest.costs import Costs
 from bot.backtest.engine import run_backtest
-from bot.strategies.base import FLAT, LONG, SHORT, RiskParams, Signals
+from bot.strategies.base import FLAT, LONG, SHORT, Candidate, RiskParams, Signals, Strategy
 from conftest import DAY_MS, atr_bars, flat_signals
 
 ZERO_COST = Costs(taker_fee_bps=0.0, maker_fee_bps=0.0, slippage_bps=0.0, funding_enabled=False)
@@ -274,3 +274,74 @@ def test_volatility_slippage_scales_with_atr() -> None:
     # ATR=2 on price 100 -> 0.5*2/100 = 1% adverse slippage on entry.
     assert float(trade["entry_price"]) == pytest.approx(101.0)
     assert float(trade["slippage_r"]) > 0
+
+
+# --------------------------------------------------------------- step 4 regime
+
+
+def test_regime_filters_are_causal_and_directional() -> None:
+    from bot.strategies.fifteen_min import regime_filters
+
+    n = 80
+    rising = [100.0 + 0.5 * i for i in range(n)]
+    frame_up = atr_bars(rising, range_width=1.0)
+    risk = RiskParams(htf_ema_bars=10, htf_slope_bars=3)
+    long_up, short_up, vol_ok = regime_filters(frame_up, risk)
+    assert bool(long_up[-1]) is True
+    assert bool(short_up[-1]) is False
+    assert bool(vol_ok[-1]) is True
+
+    falling = [100.0 - 0.5 * i for i in range(n)]
+    frame_down = atr_bars(falling, range_width=1.0)
+    long_down, short_down, _ = regime_filters(frame_down, risk)
+    assert bool(long_down[-1]) is False
+    assert bool(short_down[-1]) is True
+
+    # Causality: truncating the frame cannot change the earlier labels.
+    prefix = regime_filters(frame_up.iloc[:40].reset_index(drop=True), risk)
+    assert np.array_equal(long_up[:40], prefix[0])
+
+
+def test_min_volatility_filter_rejects_quiet_bars() -> None:
+    from bot.strategies.fifteen_min import regime_filters
+
+    n = 40
+    quiet = atr_bars([100.0] * n, range_width=0.1)
+    risk = RiskParams(atr_n=1, min_vol_pct=0.005)  # ATR/close = 0.001 < 0.005
+    _, _, vol_ok = regime_filters(quiet, risk)
+    assert not bool(vol_ok[-1])
+
+    loud = atr_bars([100.0] * n, range_width=1.0)  # ATR/close = 0.01
+    _, _, vol_ok_loud = regime_filters(loud, risk)
+    assert bool(vol_ok_loud[-1])
+
+
+def test_regime_column_is_populated_in_walk_forward() -> None:
+    from bot.validation.walkforward import WalkForwardConfig, walk_forward
+
+    class AlwaysLong(Strategy):
+        name = "test_always_long"
+
+        @classmethod
+        def param_specs(cls):
+            return ()
+
+        def generate_signals(self, df, *, risk=None):
+            return Signals(pd.Series([LONG] * len(df), dtype="int8"))
+
+    n = 400
+    closes = [100.0 + 0.05 * i + 2.0 * np.sin(i / 8.0) for i in range(n)]
+    frame = atr_bars(closes, range_width=1.5)
+    candidate = Candidate(AlwaysLong())
+    wf = WalkForwardConfig(train_bars=150, test_bars=100, step_bars=100, min_train_trades=1)
+    result = walk_forward(
+        frame,
+        [candidate],
+        interval="1D",
+        costs=ZERO_COST,
+        perp=False,
+        cfg=wf,
+    )
+    assert not result.trades.empty
+    assert (result.trades["regime"].astype(str) != "").all()
+    assert set(result.trades["regime"]).issubset({"bull", "bear", "sideways"})
