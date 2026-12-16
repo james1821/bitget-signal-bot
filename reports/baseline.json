@@ -1,0 +1,71 @@
+{
+  "description": "Baseline of 15_min_trade SPOT/BTCUSDT 15m BEFORE any change in this task. Produced by the command recorded under 'reproduce_command'. The walk-forward re-selects parameters per fold, which is the behaviour later steps replace.",
+  "reproduce_command": "python -m bot.cli validate --symbol BTCUSDT --market SPOT --timeframe 15m --strategy 15_min_trade --train-bars 17280 --test-bars 5760 --step-bars 5760 --no-robustness --reports-dir reports/baseline",
+  "config": {
+    "market": "SPOT",
+    "symbol": "BTCUSDT",
+    "timeframe": "15m",
+    "strategy": "15_min_trade",
+    "train_bars": 17280,
+    "test_bars": 5760,
+    "step_bars": 5760,
+    "folds": 9,
+    "trials": 81,
+    "per_fold_reoptimisation": true,
+    "costs": {
+      "taker_fee_bps": 6.0,
+      "maker_fee_bps": 2.0,
+      "use_maker_fee": false,
+      "slippage_bps": 5.0,
+      "funding_enabled": true
+    }
+  },
+  "headline": {
+    "trades": 221,
+    "win_rate": 0.2217,
+    "expectancy_r": -0.3878,
+    "net_r": -85.71,
+    "profit_factor": 0.375,
+    "avg_win_r": 1.0494,
+    "avg_loss_r": -0.7973,
+    "max_dd_pct": 57.82,
+    "fold_count": 9,
+    "positive_folds": 1
+  },
+  "costs": {
+    "gross_r_as_recorded": -34.43,
+    "note_gross_r_embeds_slippage": true,
+    "gross_r_before_any_cost": 8.31,
+    "fees_r": 51.28,
+    "slippage_r": 42.73,
+    "funding_r": 0.0,
+    "avg_cost_r_per_trade": 0.4254
+  },
+  "summary_csv": {
+    "Symbol": "SPOT/BTCUSDT 15m",
+    "Strategies searched": "15_min_trade",
+    "Configurations tried (trials)": "81",
+    "Walk-forward folds": "9",
+    "Bars in series": "70080",
+    "OOS trades": "221",
+    "OOS win rate": "22.2%",
+    "Win rate 95% Wilson": "17.2% to 28.1%",
+    "Expectancy per trade": "-0.3878R",
+    "Profit factor": "0.37",
+    "Profit factor 95% CI": "0.24 to 0.57",
+    "Max drawdown (actual path)": "83.1%",
+    "Total return": "-82.9%",
+    "Monte Carlo median maxDD": "83.4%",
+    "Monte Carlo 95th pct maxDD": "89.7%",
+    "Monte Carlo P(drawdown breach)": "100.0%",
+    "Monte Carlo P(ruin)": "100.0%",
+    "Regimes positive (of 3)": "0",
+    "Current regime": "bear",
+    "Per-trade Sharpe": "-0.3858",
+    "Deflated Sharpe (P > selection)": "0.000",
+    "Neighbour configs tested": "3",
+    "Neighbours profitable": "0/3 (0%)",
+    "Neighbour median expectancy": "-0.3614R",
+    "Parameter robustness": "FAIL"
+  }
+}
