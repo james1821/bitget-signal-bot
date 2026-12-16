@@ -92,6 +92,7 @@ class SRPerpStrategy(Strategy):
             stop_slippage_mult=2.0,
             leverage=10.0,
             risk_per_trade=0.01,
+            max_cost_r=0.15,
         )
 
     @staticmethod
@@ -102,6 +103,17 @@ class SRPerpStrategy(Strategy):
 
     def generate_signals(self, df: pd.DataFrame, *, risk: RiskParams | None = None) -> Signals:
         self.validate_frame(df)
+        if "sup0_upper" not in df.columns:
+            # Allow callers that only have raw OHLCV (CLI, dashboard tester,
+            # generic strategy tests) to run the strategy by building the same
+            # causal level/context columns the research pipeline uses.
+            from bot.features.sr_levels import (
+                SRConfig,
+                build_context_features,
+                build_sr_features,
+            )
+
+            df = build_context_features(build_sr_features(df, cfg=SRConfig()))
         resolved = risk or RiskParams()
         n = len(df)
         p = self.params
@@ -313,7 +325,7 @@ class SRPerpStrategy(Strategy):
                 return None
             if direction_mode == "short" and side != SHORT:
                 return None
-            if risk.limit_entry:
+            if resolved.limit_entry:
                 if entry_edge == "mid":
                     raw_limit = 0.5 * (zone_upper + zone_lower)
                 else:

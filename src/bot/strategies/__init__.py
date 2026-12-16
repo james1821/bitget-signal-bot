@@ -25,6 +25,7 @@ from bot.strategies.fifteen_min import FifteenMinTrade
 from bot.strategies.luxalgo import LUX_STRATEGIES
 from bot.strategies.momentum import MomentumVolFilter
 from bot.strategies.rsi_reversion import RsiReversion
+from bot.strategies.sr_perp import SRPerpStrategy
 
 STRATEGIES: dict[str, type[Strategy]] = {
     EmaCross.name: EmaCross,
@@ -39,6 +40,7 @@ STRATEGIES: dict[str, type[Strategy]] = {
     MacdMomentum.name: MacdMomentum,
     RegimeTrend.name: RegimeTrend,
     FifteenMinTrade.name: FifteenMinTrade,
+    SRPerpStrategy.name: SRPerpStrategy,
 }
 STRATEGIES.update({cls.name: cls for cls in LUX_STRATEGIES})
 

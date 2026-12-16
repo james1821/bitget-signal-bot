@@ -22,7 +22,7 @@ import logging
 import re
 import threading
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -214,17 +214,30 @@ def handle(payload: dict[str, Any], *, data_root: Path) -> dict[str, Any]:
     except DataNotFoundError as exc:
         raise RequestError(str(exc)) from None
 
-    risk = RiskParams(
+    strategy_cls = None if req["strategy"].startswith("combo:") else get_strategy(req["strategy"])
+    risk_overrides = dict(
         atr_n=req["atr_n"],
         stop_atr=req["stop_atr"],
         take_profit_atr=req["take_profit_atr"],
         max_holding_bars=req["max_holding_bars"],
         max_daily_loss_r=req["max_daily_loss_r"],
     )
+    base_risk = strategy_cls.default_risk() if strategy_cls is not None else None
+    # Preserve strategy-specific execution rules (e.g. sr_perp's limit entries,
+    # cost gate, wide stop floor and disabled signal exits) while letting the
+    # tester form override the fields it exposes.
+    risk = (
+        replace(base_risk, **risk_overrides)
+        if base_risk is not None
+        else RiskParams(**risk_overrides)
+    )
     # Funding is charged only on perpetual data, matching the rest of the project.
+    # sr_perp's limit entries pay the Bitget maker fee (2 bps) while exits pay
+    # the taker fee from the form; other strategies keep the historical model.
+    maker_bps = 2.0 if req["strategy"] == "sr_perp" else req["fee_bps"]
     costs = Costs(
         taker_fee_bps=req["fee_bps"],
-        maker_fee_bps=req["fee_bps"],
+        maker_fee_bps=maker_bps,
         slippage_bps=req["slippage_bps"],
         funding_enabled=req["market"] != "SPOT",
     )

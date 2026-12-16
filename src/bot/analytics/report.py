@@ -281,6 +281,18 @@ def run_report(
     else:
         strategy = resolve_strategy_name(strategy)
         instance = get_strategy(strategy)(**(params or {}))
+    if getattr(instance, "name", "") == "sr_perp":
+        if timeframe != "15m":
+            raise ValueError(
+                "sr_perp (S/R Perp 15m) uses 15m execution bars; select the 15m timeframe"
+            )
+        # The S/R strategy consumes causal support/resistance and context
+        # columns rather than raw OHLCV alone. Build them on the full frame so
+        # date filtering below never removes the history that makes them causal.
+        from bot.features.sr_levels import SRConfig
+        from bot.validation.sr_research import build_feature_frame
+
+        frame = build_feature_frame(frame, SRConfig())
     resolved_risk = risk or instance.default_risk() or RiskParams()
     candidate = Candidate(instance, resolved_risk)
 
