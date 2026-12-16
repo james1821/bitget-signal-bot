@@ -14,7 +14,12 @@ import pandas as pd
 
 @dataclass(frozen=True, slots=True)
 class Costs:
-    """All trading frictions, expressed in basis points unless noted."""
+    """All trading frictions, expressed in basis points unless noted.
+
+    Default fee rates follow the Bitget USDT-M futures standard (VIP0) schedule:
+    maker 0.02% (2 bps) and taker 0.06% (6 bps), without the BGB fee discount.
+    Both are plain parameters so a different tier or discount can be modelled.
+    """
 
     taker_fee_bps: float = 6.0
     maker_fee_bps: float = 2.0

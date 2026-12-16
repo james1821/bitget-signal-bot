@@ -93,6 +93,14 @@ TRADE_COLUMNS = [
     "stop_path",
     "target_path",
     "setup_score",
+    "level_price",
+    "level_type",
+    "level_strength",
+    "setup_type",
+    "regime",
+    "stop_distance_pct",
+    "effective_leverage",
+    "liquidation_flag",
 ]
 
 
@@ -162,6 +170,61 @@ def run_backtest(
         if signals.score is not None
         else None
     )
+    stop_levels = (
+        signals.stop_price.reset_index(drop=True).to_numpy(dtype="float64")
+        if signals.stop_price is not None
+        else None
+    )
+    target_levels = (
+        signals.target_price.reset_index(drop=True).to_numpy(dtype="float64")
+        if signals.target_price is not None
+        else None
+    )
+    level_price_values = (
+        signals.level_price.reset_index(drop=True).to_numpy(dtype="float64")
+        if signals.level_price is not None
+        else None
+    )
+    level_strength_values = (
+        signals.level_strength.reset_index(drop=True).to_numpy(dtype="float64")
+        if signals.level_strength is not None
+        else None
+    )
+    level_type_values = (
+        signals.level_type.reset_index(drop=True).to_numpy(dtype=object)
+        if signals.level_type is not None
+        else None
+    )
+    setup_type_values = (
+        signals.setup_type.reset_index(drop=True).to_numpy(dtype=object)
+        if signals.setup_type is not None
+        else None
+    )
+    regime_column = (
+        frame["regime"].astype(object).to_numpy()
+        if "regime" in frame.columns
+        else None
+    )
+
+    def _num(arr, idx: int) -> float:
+        if arr is None or idx < 0 or idx >= len(arr):
+            return float("nan")
+        try:
+            value = float(arr[idx])
+        except (TypeError, ValueError):
+            return float("nan")
+        return value
+
+    def _text(arr, idx: int, default: str = "") -> str:
+        if arr is None or idx < 0 or idx >= len(arr):
+            return default
+        value = arr[idx]
+        if value is None:
+            return default
+        if isinstance(value, float) and not np.isfinite(value):
+            return default
+        text = str(value)
+        return default if text in {"nan", "None", ""} else text
 
     trades: list[dict[str, float | int | bool | str]] = []
     equity_curve = np.full(n, np.nan, dtype="float64")
@@ -205,6 +268,18 @@ def run_backtest(
     pending_tp_mult = 0.0
     pending_atr = 0.0
     pending_score = float("nan")
+    pending_stop_price = float("nan")
+    pending_target_price = float("nan")
+    pending_level_price = float("nan")
+    pending_level_strength = float("nan")
+    pending_level_type = ""
+    pending_setup_type = ""
+    pending_regime = ""
+    level_price_used = float("nan")
+    level_strength_used = float("nan")
+    level_type_used = ""
+    setup_type_used = ""
+    regime_used = ""
     limit_blocked_side = FLAT
     partial_enabled = risk.partial_exit_r > 0 and risk.partial_exit_fraction > 0
     session_hours = set(risk.session_hours) if risk.session_hours else None
@@ -235,6 +310,8 @@ def run_backtest(
         maker_entry: bool,
     ) -> bool:
         nonlocal cost_gate_skips, min_stop_skips
+        if not np.isfinite(stop_distance) or stop_distance <= 0:
+            return False
         prev = j - 1 if j > 0 else j
         atr_ref = float(atr_values[prev]) if np.isfinite(atr_values[prev]) else None
         rt_rate = costs.round_trip_cost_rate_at(
@@ -323,6 +400,33 @@ def run_backtest(
                 "stop_path": json.dumps(stop_path, separators=(",", ":")),
                 "target_path": json.dumps(target_path, separators=(",", ":")),
                 "setup_score": float(score_used),
+                "level_price": float(level_price_used),
+                "level_type": level_type_used,
+                "level_strength": float(level_strength_used),
+                "setup_type": setup_type_used,
+                "regime": regime_used,
+                "stop_distance_pct": float(
+                    abs(entry_price - stop_price) / entry_price if entry_price > 0 else 0.0
+                ),
+                "effective_leverage": float(
+                    risk.risk_per_trade / (abs(entry_price - stop_price) / entry_price)
+                    if entry_price > 0 and abs(entry_price - stop_price) > EPS
+                    else 0.0
+                ),
+                "liquidation_flag": bool(
+                    risk.leverage > 0
+                    and entry_price > 0
+                    and (
+                        abs(entry_price - stop_price) / entry_price
+                        >= 0.8 * (1.0 / risk.leverage - risk.maint_margin_pct)
+                        or (
+                            abs(entry_price - stop_price) > EPS
+                            and risk.risk_per_trade
+                            / (abs(entry_price - stop_price) / entry_price)
+                            > risk.leverage
+                        )
+                    )
+                ),
             }
         )
 
@@ -399,7 +503,11 @@ def run_backtest(
         else:
             # Cancel a pending limit order if the signal that placed it is gone.
             if pending_side != FLAT and (
-                wanted == FLAT or (wanted > 0) != (pending_side > 0)
+                (
+                    risk.limit_cancel_on_signal_gone
+                    and (wanted == FLAT or (wanted > 0) != (pending_side > 0))
+                )
+                or (wanted != FLAT and (wanted > 0) != (pending_side > 0))
             ):
                 pending_side = FLAT
             if limit_blocked_side != FLAT and (
@@ -470,7 +578,16 @@ def run_backtest(
                         tp_mult = float(tp_overrides[j - 1])
                     if risk.stop_floor_atr > 0:
                         stop_mult = max(stop_mult, float(risk.stop_floor_atr))
-                    stop_distance = stop_mult * atr_prev
+                    side = LONG if wanted > 0 else SHORT
+                    stop_level = _num(stop_levels, j - 1)
+                    target_level = _num(target_levels, j - 1)
+                    has_stop_level = bool(np.isfinite(stop_level) and stop_level > 0)
+                    has_target_level = bool(np.isfinite(target_level) and target_level > 0)
+                    sig_level_price = _num(level_price_values, j - 1)
+                    sig_level_strength = _num(level_strength_values, j - 1)
+                    sig_level_type = _text(level_type_values, j - 1)
+                    sig_setup_type = _text(setup_type_values, j - 1)
+                    sig_regime = _text(regime_column, j - 1)
                     use_limit = (
                         risk.limit_entry
                         and limit_prices is not None
@@ -478,25 +595,56 @@ def run_backtest(
                         and np.isfinite(limit_prices[j - 1])
                         and limit_prices[j - 1] > 0
                     )
-                    if use_limit:
-                        ref_price = float(limit_prices[j - 1])
+                    ref_price = (
+                        float(limit_prices[j - 1]) if use_limit else float(opens[j])
+                    )
+                    if has_stop_level:
+                        candidate_stop = float(stop_level)
+                        stop_distance = abs(ref_price - candidate_stop)
+                        if risk.stop_floor_atr > 0:
+                            stop_distance = max(
+                                stop_distance, risk.stop_floor_atr * atr_prev
+                            )
+                            candidate_stop = ref_price - side * stop_distance
+                    else:
+                        stop_distance = stop_mult * atr_prev
+                        candidate_stop = ref_price - side * stop_distance
+                    if (side == LONG and candidate_stop >= ref_price) or (
+                        side == SHORT and candidate_stop <= ref_price
+                    ):
+                        pos = FLAT
+                    elif use_limit:
                         if entry_gate_ok(
                             j, ref_price, stop_distance, float(atr_prev), True
                         ):
-                            pending_side = LONG if wanted > 0 else SHORT
+                            pending_side = side
                             pending_limit = ref_price
                             pending_expire = j + risk.limit_timeout_bars
                             pending_stop_mult = stop_mult
                             pending_tp_mult = tp_mult
                             pending_atr = float(atr_prev)
                             pending_score = setup_score_value
+                            pending_stop_price = candidate_stop
+                            if has_target_level:
+                                pending_target_price = float(target_level)
+                            elif tp_mult > 0:
+                                pending_target_price = (
+                                    ref_price + side * tp_mult * atr_prev
+                                )
+                            else:
+                                pending_target_price = float("nan")
+                            pending_level_price = sig_level_price
+                            pending_level_strength = sig_level_strength
+                            pending_level_type = sig_level_type
+                            pending_setup_type = sig_setup_type
+                            pending_regime = sig_regime
                             limit_orders_placed += 1
                         else:
                             pos = FLAT
                     elif entry_gate_ok(
                         j, float(opens[j]), stop_distance, float(atr_prev), False
                     ):
-                        pos = LONG if wanted > 0 else SHORT
+                        pos = side
                         raw_open = float(opens[j])
                         entry_price = apply_slippage(
                             raw_open,
@@ -507,29 +655,53 @@ def run_backtest(
                         entry_slippage_per_unit = pos * (entry_price - raw_open)
                         entry_fee_rate_used = costs.entry_fee_rate(maker=False)
                         exit_fee_rate_used = costs.exit_fee_rate()
-                        stop_price = entry_price - pos * stop_mult * atr_prev
-                        target_price = (
-                            entry_price + pos * tp_mult * atr_prev
-                            if tp_mult > 0
-                            else float("nan")
-                        )
-                        entry_index = j
-                        entry_capital = equity
-                        funding_weighted_per_unit = 0.0
-                        remaining_fraction = 1.0
-                        partial_taken = False
-                        acc_gross_per_unit = 0.0
-                        acc_fees_per_unit = 0.0
-                        acc_slippage_per_unit = 0.0
-                        score_used = setup_score_value
-                        atr_at_entry = float(atr_prev)
-                        best_extreme = float(entry_price)
-                        entries_today += 1
-                        stop_path.clear()
-                        stop_path.append([int(ts[j]), float(stop_price), "initial"])
-                        target_path.clear()
-                        if np.isfinite(target_price):
-                            target_path.append([int(ts[j]), float(target_price)])
+                        if has_stop_level:
+                            stop_price = float(stop_level)
+                            if risk.stop_floor_atr > 0:
+                                min_dist = risk.stop_floor_atr * atr_prev
+                                if abs(entry_price - stop_price) < min_dist:
+                                    stop_price = entry_price - pos * min_dist
+                        else:
+                            stop_price = entry_price - pos * stop_mult * atr_prev
+                        if (pos == LONG and stop_price >= entry_price) or (
+                            pos == SHORT and stop_price <= entry_price
+                        ):
+                            pos = FLAT
+                            entry_price = 0.0
+                        else:
+                            if has_target_level:
+                                target_price = float(target_level)
+                            elif tp_mult > 0:
+                                target_price = entry_price + pos * tp_mult * atr_prev
+                            else:
+                                target_price = float("nan")
+                            if np.isfinite(target_price) and (
+                                (pos == LONG and target_price <= entry_price)
+                                or (pos == SHORT and target_price >= entry_price)
+                            ):
+                                target_price = float("nan")
+                            entry_index = j
+                            entry_capital = equity
+                            funding_weighted_per_unit = 0.0
+                            remaining_fraction = 1.0
+                            partial_taken = False
+                            acc_gross_per_unit = 0.0
+                            acc_fees_per_unit = 0.0
+                            acc_slippage_per_unit = 0.0
+                            score_used = setup_score_value
+                            level_price_used = sig_level_price
+                            level_strength_used = sig_level_strength
+                            level_type_used = sig_level_type
+                            setup_type_used = sig_setup_type
+                            regime_used = sig_regime
+                            atr_at_entry = float(atr_prev)
+                            best_extreme = float(entry_price)
+                            entries_today += 1
+                            stop_path.clear()
+                            stop_path.append([int(ts[j]), float(stop_price), "initial"])
+                            target_path.clear()
+                            if np.isfinite(target_price):
+                                target_path.append([int(ts[j]), float(target_price)])
                     else:
                         pos = FLAT
                 else:
@@ -537,11 +709,18 @@ def run_backtest(
 
             # Try to fill an active limit order on this bar's range.
             if pos == FLAT and pending_side != FLAT:
-                touched = (
-                    lows[j] <= pending_limit
-                    if pending_side == LONG
-                    else highs[j] >= pending_limit
-                )
+                if risk.limit_require_through:
+                    touched = (
+                        lows[j] < pending_limit
+                        if pending_side == LONG
+                        else highs[j] > pending_limit
+                    )
+                else:
+                    touched = (
+                        lows[j] <= pending_limit
+                        if pending_side == LONG
+                        else highs[j] >= pending_limit
+                    )
                 fill_day_cap_ok = (
                     risk.max_trades_per_day <= 0 or entries_today < risk.max_trades_per_day
                 )
@@ -555,12 +734,25 @@ def run_backtest(
                     entry_slippage_per_unit = 0.0
                     entry_fee_rate_used = costs.entry_fee_rate(maker=True)
                     exit_fee_rate_used = costs.exit_fee_rate()
-                    stop_price = entry_price - pos * pending_stop_mult * pending_atr
-                    target_price = (
-                        entry_price + pos * pending_tp_mult * pending_atr
-                        if pending_tp_mult > 0
-                        else float("nan")
-                    )
+                    if np.isfinite(pending_stop_price) and pending_stop_price > 0:
+                        stop_price = pending_stop_price
+                    else:
+                        stop_price = entry_price - pos * pending_stop_mult * pending_atr
+                    if risk.stop_floor_atr > 0:
+                        min_dist = risk.stop_floor_atr * pending_atr
+                        if abs(entry_price - stop_price) < min_dist:
+                            stop_price = entry_price - pos * min_dist
+                    if np.isfinite(pending_target_price) and pending_target_price > 0:
+                        target_price = pending_target_price
+                    elif pending_tp_mult > 0:
+                        target_price = entry_price + pos * pending_tp_mult * pending_atr
+                    else:
+                        target_price = float("nan")
+                    if np.isfinite(target_price) and (
+                        (pos == LONG and target_price <= entry_price)
+                        or (pos == SHORT and target_price >= entry_price)
+                    ):
+                        target_price = float("nan")
                     entry_index = j
                     entry_capital = equity
                     funding_weighted_per_unit = 0.0
@@ -570,6 +762,11 @@ def run_backtest(
                     acc_fees_per_unit = 0.0
                     acc_slippage_per_unit = 0.0
                     score_used = pending_score
+                    level_price_used = pending_level_price
+                    level_strength_used = pending_level_strength
+                    level_type_used = pending_level_type
+                    setup_type_used = pending_setup_type
+                    regime_used = pending_regime
                     atr_at_entry = pending_atr
                     best_extreme = float(entry_price)
                     entries_today += 1
@@ -580,6 +777,8 @@ def run_backtest(
                         target_path.append([int(ts[j]), float(target_price)])
                     limit_orders_filled += 1
                     pending_side = FLAT
+                    pending_stop_price = float("nan")
+                    pending_target_price = float("nan")
 
         # (2) Intrabar stop/target management. Never on the signal bar itself,
         #     but the entry bar's own range may legitimately hit a level.
@@ -696,11 +895,14 @@ def run_backtest(
 
             if exit_price is not None:
                 # A gap can only be worse than the level, never better.
+                slip_rate = bar_slippage_rate(j, exit_price)
+                if reason in {"stop", "trail", "partial_be"}:
+                    slip_rate = slip_rate * risk.stop_slippage_mult
                 price = apply_slippage(
                     exit_price,
                     pos,
                     opening=False,
-                    slippage_rate=bar_slippage_rate(j, exit_price),
+                    slippage_rate=slip_rate,
                 )
                 close_position(
                     j,

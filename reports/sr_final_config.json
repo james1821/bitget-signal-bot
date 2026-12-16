@@ -1,0 +1,152 @@
+{
+  "strategy": "sr_perp",
+  "execution_timeframe": "15m",
+  "market": "BTCUSDT USDT-M perpetual (Bitget data; Binance funding proxy)",
+  "sr_config": {
+    "left": 5,
+    "right": 5,
+    "tol_atr": 0.75,
+    "zone_pad_atr": 0.15,
+    "decay_bars": 500,
+    "max_age_bars": 1500,
+    "flip_buffer_atr": 0.5,
+    "max_flips": 2,
+    "n_levels": 3,
+    "use_htf": true,
+    "use_prev_levels": true,
+    "use_round": false,
+    "round_steps": [
+      1000.0,
+      500.0
+    ],
+    "round_weight": 1.5,
+    "use_volume_profile": false,
+    "vp_lookback_days": 30,
+    "vp_bins": 50,
+    "use_avwap": false,
+    "avwap_weight": 1.5,
+    "use_session": false,
+    "session_hours": 8,
+    "tf_weights": [
+      [
+        "15m",
+        1.0
+      ],
+      [
+        "1H",
+        1.5
+      ],
+      [
+        "4H",
+        2.0
+      ],
+      [
+        "1D",
+        3.0
+      ]
+    ],
+    "strength_mode": "sum",
+    "prev_day_weight": 1.5,
+    "prev_week_weight": 2.0,
+    "prev_month_weight": 2.5,
+    "open_weight": 1.8,
+    "vp_poc_weight": 2.0,
+    "vp_va_weight": 1.5,
+    "session_weight": 1.2
+  },
+  "strategy_params": {
+    "setup_mode": "bounce",
+    "direction_mode": "both",
+    "min_rr": 2.0,
+    "k_atr": 3.5,
+    "buffer_atr": 0.25,
+    "min_zone_strength": 2.0,
+    "min_target_strength": 1.0,
+    "entry_edge": "near",
+    "min_wick_atr": 0.0,
+    "breakout_buffer_atr": 0.5,
+    "expansion_mult": 1.2,
+    "retest_window_bars": 16,
+    "retest_tol_atr": 0.1,
+    "limit_offset_atr": 0.05,
+    "min_vol_pct": 0.0,
+    "min_adx": 0.0,
+    "max_adx": 0.0,
+    "regime_mode": "all",
+    "htf_bias_filter": "none",
+    "avoid_funding_bars": 0,
+    "n_levels": 3,
+    "sweep_wick_atr": 0.0
+  },
+  "risk_params": {
+    "atr_n": 14,
+    "stop_atr": 2.0,
+    "take_profit_atr": 0.0,
+    "max_holding_bars": 192,
+    "intrabar_priority": "stop_first",
+    "trail_atr": 0.0,
+    "breakeven_atr": 0.0,
+    "cooldown_bars": 0,
+    "min_risk_cost_multiple": 0.0,
+    "max_daily_loss_r": 0.0,
+    "long_only": false,
+    "max_cost_r": 0.15,
+    "min_stop_pct": 0.0,
+    "min_stop_atr": 0.0,
+    "stop_floor_atr": 3.5,
+    "min_hold_bars": 0,
+    "signal_exit_enabled": false,
+    "limit_entry": true,
+    "limit_timeout_bars": 8,
+    "htf_ema_bars": 0,
+    "htf_slope_bars": 16,
+    "min_vol_pct": 0.0,
+    "min_adx": 0.0,
+    "adx_n": 14,
+    "partial_exit_r": 0.0,
+    "partial_exit_fraction": 0.5,
+    "max_trades_per_day": 0,
+    "min_setup_score": 0.0,
+    "session_hours": [],
+    "htf_use_columns": false,
+    "min_htf_adx": 0.0,
+    "htf_prefix": "htf",
+    "limit_require_through": true,
+    "limit_cancel_on_signal_gone": false,
+    "stop_slippage_mult": 2.0,
+    "leverage": 10.0,
+    "risk_per_trade": 0.01,
+    "maint_margin_pct": 0.004
+  },
+  "costs": {
+    "taker_fee_bps": 6.0,
+    "maker_fee_bps": 2.0,
+    "use_maker_fee": false,
+    "slippage_bps": 0.0,
+    "funding_enabled": true,
+    "slippage_model": "atr",
+    "slippage_atr_frac": 0.1,
+    "slippage_range_frac": 0.0,
+    "funding_rate_8h_bps": 0.0
+  },
+  "fee_schedule": {
+    "venue": "Bitget USDT-M futures",
+    "tier": "standard / VIP0, no BGB fee discount",
+    "maker_bps": 2.0,
+    "taker_bps": 6.0
+  },
+  "walk_forward": {
+    "train_bars": 35040,
+    "test_bars": 17280,
+    "step_bars": 17280,
+    "folds": 11,
+    "holdout_days": 182,
+    "holdout_start_ts": 1781688600000,
+    "holdout_end_ts": 1797413400000
+  },
+  "n_configurations_tried_for_haircut": 100,
+  "data": {
+    "ohlcv_15m": "data/ohlcv/USDT-FUTURES/BTCUSDT/15m.parquet",
+    "funding": "data/funding/BTCUSDT_8h.parquet"
+  }
+}

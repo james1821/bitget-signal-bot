@@ -129,6 +129,20 @@ class RiskParams:
     htf_use_columns: bool = False
     min_htf_adx: float = 0.0
     htf_prefix: str = "htf"
+    # Limit orders fill only when price trades strictly through the limit
+    # (low < limit for buys, high > limit for sells) rather than merely touching.
+    limit_require_through: bool = False
+    # Cancel a resting limit order when the strategy's desired position turns
+    # flat. False lets the order live until its timeout (used by pulse signals).
+    limit_cancel_on_signal_gone: bool = True
+    # Slippage multiplier applied to stop/trail exits; 1.0 keeps old behaviour.
+    stop_slippage_mult: float = 1.0
+    # Liquidation diagnostics. leverage <= 0 disables the check. Position sizing
+    # is fixed-fractional at risk_per_trade of equity per 1R; maint_margin_pct is
+    # the exchange maintenance margin rate for the tier.
+    leverage: float = 0.0
+    risk_per_trade: float = 0.01
+    maint_margin_pct: float = 0.004
 
     def __post_init__(self) -> None:
         if self.stop_atr <= 0 or self.take_profit_atr < 0:
@@ -150,6 +164,10 @@ class RiskParams:
             ("partial_exit_fraction", self.partial_exit_fraction),
             ("min_setup_score", self.min_setup_score),
             ("min_htf_adx", self.min_htf_adx),
+            ("stop_slippage_mult", self.stop_slippage_mult),
+            ("leverage", self.leverage),
+            ("risk_per_trade", self.risk_per_trade),
+            ("maint_margin_pct", self.maint_margin_pct),
         ):
             if not math.isfinite(value):
                 raise ValueError(f"{name} must be finite, got {value!r}")
@@ -168,9 +186,19 @@ class RiskParams:
             ("partial_exit_fraction", self.partial_exit_fraction),
             ("min_setup_score", self.min_setup_score),
             ("min_htf_adx", self.min_htf_adx),
+            ("stop_slippage_mult", self.stop_slippage_mult),
+            ("leverage", self.leverage),
+            ("risk_per_trade", self.risk_per_trade),
+            ("maint_margin_pct", self.maint_margin_pct),
         ):
             if value < 0:
                 raise ValueError(f"{name} must be non-negative")
+        if self.risk_per_trade <= 0:
+            raise ValueError("risk_per_trade must be positive")
+        if self.maint_margin_pct >= 1.0:
+            raise ValueError("maint_margin_pct must be < 1")
+        if self.stop_slippage_mult < 1.0:
+            raise ValueError("stop_slippage_mult must be >= 1")
         if self.max_holding_bars < 1:
             raise ValueError("max_holding_bars must be >= 1")
         if self.cooldown_bars < 0:
@@ -265,6 +293,15 @@ class Signals:
     limit_price: pd.Series | None = None
     # Optional per-bar setup score, indexed at the signal bar.
     score: pd.Series | None = None
+    # Optional absolute stop/target price levels, indexed at the signal bar.
+    # When given, the engine uses these instead of entry +/- atr multiple.
+    stop_price: pd.Series | None = None
+    target_price: pd.Series | None = None
+    # Optional per-bar support/resistance metadata, recorded on the trade.
+    level_price: pd.Series | None = None
+    level_strength: pd.Series | None = None
+    level_type: pd.Series | None = None
+    setup_type: pd.Series | None = None
 
     def __post_init__(self) -> None:
         valid = self.position.dropna().unique()
@@ -281,6 +318,10 @@ class Signals:
             ("take_profit_atr", self.take_profit_atr),
             ("limit_price", self.limit_price),
             ("score", self.score),
+            ("stop_price", self.stop_price),
+            ("target_price", self.target_price),
+            ("level_price", self.level_price),
+            ("level_strength", self.level_strength),
         ):
             if series is None:
                 continue
@@ -443,6 +484,14 @@ class Candidate:
             base += f"|htf_cols={self.risk.htf_prefix}"
         if self.risk.min_htf_adx > 0:
             base += f"|htf_adx={self.risk.min_htf_adx:g}"
+        if self.risk.limit_require_through:
+            base += "|through"
+        if not self.risk.limit_cancel_on_signal_gone:
+            base += "|limit_keep"
+        if self.risk.stop_slippage_mult != 1.0:
+            base += f"|stopslip={self.risk.stop_slippage_mult:g}"
+        if self.risk.leverage > 0:
+            base += f"|lev={self.risk.leverage:g}"
         return base
 
 
