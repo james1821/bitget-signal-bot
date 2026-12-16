@@ -95,3 +95,83 @@ def test_long_only_refuses_short_entries_but_allows_longs() -> None:
     assert len(flipped.trades) == 1
     assert int(flipped.trades.iloc[0]["side"]) == LONG
     assert flipped.trades.iloc[0]["exit_reason"] == "signal"
+
+
+# ---------------------------------------------------------------- step 2 exits
+
+
+def test_step2_new_fields_default_to_old_behaviour() -> None:
+    risk = RiskParams()
+    assert risk.min_hold_bars == 0
+    assert risk.signal_exit_enabled is True
+
+
+def test_min_hold_bars_delays_signal_exit() -> None:
+    frame = atr_bars([100.0] * 15)
+    mapping = {0: LONG, 1: LONG, **dict.fromkeys(range(2, 15), FLAT)}
+    base = dict(atr_n=1, stop_atr=100.0, take_profit_atr=0.0, max_holding_bars=100)
+    plain = _run(frame, flat_signals(15, mapping), risk=RiskParams(**base))
+    assert int(plain.trades.iloc[0]["bars_held"]) == 2  # entered bar 1, exit bar 3
+
+    delayed = _run(
+        frame, flat_signals(15, mapping), risk=RiskParams(min_hold_bars=4, **base)
+    )
+    trade = delayed.trades.iloc[0]
+    assert trade["exit_reason"] == "signal"
+    assert int(trade["bars_held"]) == 4  # earliest allowed bar
+    assert int(trade["exit_ts"]) == int(frame["ts"].iloc[5])
+
+
+def test_stop_still_fires_before_min_hold_bars() -> None:
+    lows = [99.5] * 10
+    lows[3] = 95.0  # stop is at 98 (2 ATR below entry at bar 1)
+    frame = atr_bars([100.0] * 10, lows=lows)
+    mapping = {0: LONG, **dict.fromkeys(range(1, 10), FLAT)}
+    risk = RiskParams(
+        atr_n=1, stop_atr=2.0, take_profit_atr=0.0, max_holding_bars=100, min_hold_bars=8
+    )
+    result = _run(frame, flat_signals(10, mapping), risk=risk)
+    assert len(result.trades) == 1
+    assert result.trades.iloc[0]["exit_reason"] == "stop"
+    assert int(result.trades.iloc[0]["bars_held"]) == 2
+
+
+def test_signal_exit_disabled_uses_trailing_stop_alternative() -> None:
+    prices = [100.0 + 0.5 * i for i in range(9)] + [
+        104.0 - 0.5 * i for i in range(1, 9)
+    ]
+    frame = atr_bars(prices)
+    risk = RiskParams(
+        atr_n=1,
+        stop_atr=2.0,
+        take_profit_atr=0.0,
+        max_holding_bars=100,
+        trail_atr=2.0,
+        signal_exit_enabled=False,
+    )
+    result = _run(frame, _hold(len(frame), LONG), risk=risk)
+    trade = result.trades.iloc[0]
+    assert trade["exit_reason"] == "trail"
+    assert float(trade["gross_r"]) == pytest.approx(1.0)
+
+    # Without the trail, disabling the signal exit holds to end_of_data even
+    # when the strategy's desired position goes flat.
+    mapping = {0: LONG, **dict.fromkeys(range(1, 12), FLAT)}
+    frame2 = atr_bars([100.0] * 12)
+    no_signal = RiskParams(
+        atr_n=1,
+        stop_atr=100.0,
+        take_profit_atr=0.0,
+        max_holding_bars=100,
+        signal_exit_enabled=False,
+    )
+    held = _run(frame2, flat_signals(12, mapping), risk=no_signal)
+    assert held.trades.iloc[0]["exit_reason"] == "end_of_data"
+    with_signal = _run(
+        frame2,
+        flat_signals(12, mapping),
+        risk=RiskParams(
+            atr_n=1, stop_atr=100.0, take_profit_atr=0.0, max_holding_bars=100
+        ),
+    )
+    assert with_signal.trades.iloc[0]["exit_reason"] == "signal"

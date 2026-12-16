@@ -88,6 +88,12 @@ class RiskParams:
     # min_stop_pct is a fraction of entry price, min_stop_atr is in ATR units.
     min_stop_pct: float = 0.0
     min_stop_atr: float = 0.0
+    # Minimum bars a position must be held before a signal exit may close it.
+    # Stops, targets and timeouts remain active at all times.
+    min_hold_bars: int = 0
+    # False disables the strategy's opposing-signal exit entirely, so an ATR
+    # trailing stop (trail_atr) or the emergency stop is the exit.
+    signal_exit_enabled: bool = True
 
     def __post_init__(self) -> None:
         if self.stop_atr <= 0 or self.take_profit_atr < 0:
@@ -120,6 +126,8 @@ class RiskParams:
             raise ValueError("max_holding_bars must be >= 1")
         if self.cooldown_bars < 0:
             raise ValueError("cooldown_bars must be non-negative")
+        if self.min_hold_bars < 0:
+            raise ValueError("min_hold_bars must be non-negative")
         if self.intrabar_priority not in {"stop_first", "target_first"}:
             raise ValueError("intrabar_priority must be 'stop_first' or 'target_first'")
 
@@ -336,6 +344,10 @@ class Candidate:
             base += f"|min_stop_pct={self.risk.min_stop_pct:g}"
         if self.risk.min_stop_atr > 0:
             base += f"|min_stop_atr={self.risk.min_stop_atr:g}"
+        if self.risk.min_hold_bars > 0:
+            base += f"|min_hold={self.risk.min_hold_bars}"
+        if not self.risk.signal_exit_enabled:
+            base += "|no_signal_exit"
         return base
 
 

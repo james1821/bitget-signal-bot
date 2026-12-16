@@ -242,8 +242,14 @@ def run_backtest(
             day_realized_r = 0.0
         wanted = int(desired[j - 1])
 
-        # (1) Signal change executes at this bar's open.
-        if pos != FLAT and wanted != pos:
+        # (1) Signal change executes at this bar's open. A minimum holding
+        #     period delays the signal exit; protective stops stay active.
+        if (
+            pos != FLAT
+            and wanted != pos
+            and risk.signal_exit_enabled
+            and (j - entry_index) >= risk.min_hold_bars
+        ):
             raw_open = float(opens[j])
             price = apply_slippage(
                 raw_open, pos, opening=False, slippage_rate=costs.slippage_rate
