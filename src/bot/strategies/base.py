@@ -128,6 +128,7 @@ class RiskParams:
     # to the execution frame instead of an EMA on the execution timeframe.
     htf_use_columns: bool = False
     min_htf_adx: float = 0.0
+    htf_prefix: str = "htf"
 
     def __post_init__(self) -> None:
         if self.stop_atr <= 0 or self.take_profit_atr < 0:
@@ -191,6 +192,8 @@ class RiskParams:
         for hour in self.session_hours:
             if not isinstance(hour, int) or not 0 <= hour <= 23:
                 raise ValueError("session_hours entries must be integers in [0, 23]")
+        if not self.htf_prefix:
+            raise ValueError("htf_prefix must be non-empty")
         if self.intrabar_priority not in {"stop_first", "target_first"}:
             raise ValueError("intrabar_priority must be 'stop_first' or 'target_first'")
 
@@ -437,7 +440,7 @@ class Candidate:
         if self.risk.session_hours:
             base += "|hours=" + ",".join(str(h) for h in self.risk.session_hours)
         if self.risk.htf_use_columns:
-            base += "|htf_cols"
+            base += f"|htf_cols={self.risk.htf_prefix}"
         if self.risk.min_htf_adx > 0:
             base += f"|htf_adx={self.risk.min_htf_adx:g}"
         return base

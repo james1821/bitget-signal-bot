@@ -98,6 +98,7 @@ def attach_htf_bias(
     ema_bars: int = 20,
     slope_bars: int = 3,
     adx_n: int = 14,
+    prefix: str = "htf",
 ) -> pd.DataFrame:
     """Attach causal higher-timeframe bias columns to an execution frame.
 
@@ -138,10 +139,10 @@ def attach_htf_bias(
     ).sort_values("__pos")
     long_ok = merged["htf_long_ok"].fillna(False).to_numpy(dtype=bool)
     short_ok = merged["htf_short_ok"].fillna(False).to_numpy(dtype=bool)
-    out["htf_long_ok"] = long_ok
-    out["htf_short_ok"] = short_ok
-    out["htf_adx"] = merged["htf_adx"].to_numpy(dtype="float64")
-    out["htf_bias"] = np.where(long_ok, "bull", np.where(short_ok, "bear", "sideways"))
+    out[f"{prefix}_long_ok"] = long_ok
+    out[f"{prefix}_short_ok"] = short_ok
+    out[f"{prefix}_adx"] = merged["htf_adx"].to_numpy(dtype="float64")
+    out[f"{prefix}_bias"] = np.where(long_ok, "bull", np.where(short_ok, "bear", "sideways"))
     return out
 
 
@@ -162,12 +163,14 @@ def regime_filters(
         return empty, empty, empty
     close = df["close"].astype("float64")
     if risk.htf_use_columns:
-        if "htf_long_ok" not in df.columns or "htf_short_ok" not in df.columns:
+        prefix = risk.htf_prefix
+        long_col, short_col = f"{prefix}_long_ok", f"{prefix}_short_ok"
+        if long_col not in df.columns or short_col not in df.columns:
             raise ValueError(
-                "htf_use_columns requires htf_long_ok and htf_short_ok columns"
+                f"htf_use_columns requires {long_col} and {short_col} columns"
             )
-        htf_long = df["htf_long_ok"].fillna(False).to_numpy(dtype=bool)
-        htf_short = df["htf_short_ok"].fillna(False).to_numpy(dtype=bool)
+        htf_long = df[long_col].fillna(False).to_numpy(dtype=bool)
+        htf_short = df[short_col].fillna(False).to_numpy(dtype=bool)
     elif int(risk.htf_ema_bars) > 0:
         htf_ema = ema(close, int(risk.htf_ema_bars))
         slope = htf_ema.diff(int(risk.htf_slope_bars))
@@ -195,10 +198,11 @@ def regime_filters(
         )
         vol_ok = vol_ok & chop_ok
     if risk.htf_use_columns and float(risk.min_htf_adx) > 0:
-        if "htf_adx" not in df.columns:
-            raise ValueError("min_htf_adx requires the htf_adx column")
+        adx_col = f"{risk.htf_prefix}_adx"
+        if adx_col not in df.columns:
+            raise ValueError(f"min_htf_adx requires the {adx_col} column")
         htf_chop_ok = (
-            (df["htf_adx"].astype("float64") >= float(risk.min_htf_adx))
+            (df[adx_col].astype("float64") >= float(risk.min_htf_adx))
             .fillna(False)
             .to_numpy(dtype=bool)
         )

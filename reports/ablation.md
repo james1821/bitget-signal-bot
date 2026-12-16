@@ -1,172 +1,224 @@
-# 15_min_trade ablation (walk-forward, net of fees and slippage)
+# 15_min_trade ablation on the 15-minute timeframe (net of fees, slippage and funding)
 
-- Symbol/market: SPOT/BTCUSDT SPOT
-- 15m development window: 2024-12-04 09:30:00+00:00 -> 2026-09-05 09:00:00+00:00
-- Final-timeframe (1H) development window: 2018-07-24 17:00:00+00:00 -> 2026-09-11 13:00:00+00:00
-- Holdout (untouched until final run): 2026-09-11 14:00:00+00:00 -> 2026-12-10 14:00:00+00:00
-- Fixed parameters for single-change variants: pullback_window=8, swing_lookback=10. Original baseline re-selected parameters per fold.
-- Costs: 6bp taker / 2bp maker fee, 5bp fixed slippage (0.20 ATR model for the volatility-slippage variant), funding enabled (0 because SPOT has no funding column).
-- SPOT cannot be shorted; all new variants are long-only. The original baseline and the fixed-parameter baseline are shown long+short for reference.
+- Symbol/market data: SPOT/BTCUSDT 15m (execution timeframe fixed at 15m)
+- Development window (last 90 days excluded): 2024-12-04 09:30:00+00:00 -> 2026-09-05 09:00:00+00:00 (61439 bars)
+- Holdout (untouched until final run): 2026-09-05 09:15:00+00:00 -> 2026-12-04 09:15:00+00:00 (8641 bars)
+- Market model: the original SPOT-labelled file has short trades. To resolve that mismatch without discarding half the sample, the main model treats positions as perpetuals with a fallback funding rate of 1bp per 8h (`perp=True`, `funding_rate_8h_bps=1.0`). A SPOT long-only sensitivity table is also reported.
+- Higher-timeframe data: 1H and 4H EMA(20) slope over 3 HTF bars and HTF ADX(14) are attached causally using only HTF bars that have closed by each 15m bar's close. They filter 15m entries only.
+- Costs: 6bp taker / 2bp maker fee, 5bp fixed slippage per leg (0.20 ATR model for the volatility slippage variant), funding enabled. Every number is net of all costs.
+- Fixed-parameter walk-forward: pullback_window=8, swing_lookback=10 unless selected by the plateau grid; no per-fold re-optimisation. Original baseline re-selected parameters every fold.
+- Minimum sample rule: variants with fewer than 150 trades are flagged INCONCLUSIVE.
 
-## 15m variants
+## Baseline reference
 
-| Variant | Trades | Net R | Avg R | Win% | PF | MaxDD R | Avg cost R | Pos folds | Status |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| baseline_full_reopt_original | 221 | -85.71 | -0.3878 | 22.2% | 0.38 | 86.46 | 0.425 | 1/9 | OK |
-| baseline_dev_reopt | 146 | -39.33 | -0.2694 | 24.7% | 0.52 | 40.19 | 0.404 | 1/7 | INCONCLUSIVE (<150) |
-| baseline_old_long_short | 161 | -48.19 | -0.2993 | 23.6% | 0.51 | 48.66 | 0.426 | 1/7 | OK |
-| spot_long_only | 82 | -17.82 | -0.2174 | 25.6% | 0.60 | 21.60 | 0.388 | 1/7 | INCONCLUSIVE (<150) |
-| cost_gate_max_0.15 | 5 | -1.40 | -0.2807 | 0.0% | 0.00 | 1.40 | 0.118 | 0/3 | INCONCLUSIVE (<150) |
-| min_stop_pct_0.0044 | 71 | -18.03 | -0.2539 | 22.5% | 0.52 | 20.47 | 0.311 | 1/7 | INCONCLUSIVE (<150) |
-| min_stop_atr_1.0 | 82 | -17.21 | -0.2098 | 25.6% | 0.61 | 20.98 | 0.381 | 1/7 | INCONCLUSIVE (<150) |
-| min_hold_bars_4 | 82 | -15.06 | -0.1836 | 29.3% | 0.65 | 18.84 | 0.388 | 1/7 | INCONCLUSIVE (<150) |
-| min_hold_bars_8 | 82 | -15.74 | -0.1920 | 28.1% | 0.66 | 19.92 | 0.388 | 1/7 | INCONCLUSIVE (<150) |
-| trail_atr_2 | 108 | -31.78 | -0.2943 | 26.9% | 0.48 | 34.99 | 0.391 | 0/7 | INCONCLUSIVE (<150) |
-| trail_atr_3 | 88 | -34.18 | -0.3884 | 31.8% | 0.41 | 35.09 | 0.391 | 0/7 | INCONCLUSIVE (<150) |
-| limit_entry_timeout_8 | 20 | -4.18 | -0.2090 | 35.0% | 0.37 | 4.18 | 0.220 | 1/6 | INCONCLUSIVE (<150) |
-| limit_entry_timeout_4 | 15 | -2.39 | -0.1593 | 40.0% | 0.49 | 2.53 | 0.225 | 2/6 | INCONCLUSIVE (<150) |
-| slippage_atr_0.20 | 82 | -18.25 | -0.2225 | 25.6% | 0.59 | 22.33 | 0.393 | 1/7 | INCONCLUSIVE (<150) |
-| regime_htf_4h_ema20 | 80 | -16.08 | -0.2011 | 26.2% | 0.62 | 19.86 | 0.393 | 1/7 | INCONCLUSIVE (<150) |
-| min_vol_pct_0.002 | 64 | -9.91 | -0.1549 | 25.0% | 0.69 | 14.92 | 0.301 | 3/7 | INCONCLUSIVE (<150) |
-| regime_htf_plus_min_vol | 62 | -8.18 | -0.1319 | 25.8% | 0.73 | 13.05 | 0.304 | 3/7 | INCONCLUSIVE (<150) |
-| cooldown_bars_4 | 76 | -15.32 | -0.2016 | 26.3% | 0.63 | 19.72 | 0.383 | 1/7 | INCONCLUSIVE (<150) |
-| cooldown_bars_8 | 75 | -13.08 | -0.1744 | 28.0% | 0.67 | 17.81 | 0.392 | 1/7 | INCONCLUSIVE (<150) |
-| cooldown_bars_16 | 69 | -13.07 | -0.1894 | 29.0% | 0.65 | 19.61 | 0.395 | 2/7 | INCONCLUSIVE (<150) |
-| cost_gate_plus_min_hold4 | 5 | -1.40 | -0.2807 | 0.0% | 0.00 | 1.40 | 0.118 | 0/3 | INCONCLUSIVE (<150) |
-| cost_gate_plus_cooldown4 | 5 | -1.40 | -0.2807 | 0.0% | 0.00 | 1.40 | 0.118 | 0/3 | INCONCLUSIVE (<150) |
-| cost_gate_minhold4_cooldown4 | 5 | -1.40 | -0.2807 | 0.0% | 0.00 | 1.40 | 0.118 | 0/3 | INCONCLUSIVE (<150) |
+- Original per-fold re-optimised baseline (full period, 9 folds, long+short, no funding): 221 trades, net -85.71R, avg -0.3878R, win 22.2%, PF 0.38, avg cost 0.425R.
+- Development-window per-fold re-optimised baseline (perp funding): 146 | -39.27 | -0.2690 | 24.7% | 0.52 | 40.10 | 0.403 | 0.220 | 0.184 | -0.000 | 1/7 | INCONCLUSIVE (<150)
+
+## Variant ablation (single changes and combinations)
+
+| Variant | Step | Trades | Net R | Avg R | Win% | PF | MaxDD R | Avg cost R | Fees R | Slippage R | Funding R | Pos folds | Status |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| baseline_fixed_perp_funding | 0 base | 161 | -48.15 | -0.2991 | 23.6% | 0.51 | 48.62 | 0.426 | 0.232 | 0.194 | -0.000 | 1/7 | OK |
+| baseline_dev_reopt_perp_funding | 0 base | 146 | -39.27 | -0.2690 | 24.7% | 0.52 | 40.10 | 0.403 | 0.220 | 0.184 | -0.000 | 1/7 | INCONCLUSIVE (<150) |
+| cost_gate_0.10 | 1 cost | 6 | +0.47 | +0.0781 | 33.3% | 1.43 | 1.09 | 0.080 | 0.044 | 0.037 | -0.001 | 2/3 | INCONCLUSIVE (<150) |
+| cost_gate_0.15 | 1 cost | 19 | -2.84 | -0.1497 | 26.3% | 0.53 | 4.61 | 0.113 | 0.062 | 0.052 | -0.001 | 3/6 | INCONCLUSIVE (<150) |
+| cost_gate_0.20 | 1 cost | 37 | -6.38 | -0.1725 | 27.0% | 0.55 | 7.62 | 0.150 | 0.082 | 0.068 | -0.000 | 1/6 | INCONCLUSIVE (<150) |
+| min_stop_atr_1.0 | 1 cost | 161 | -47.52 | -0.2952 | 23.6% | 0.51 | 47.99 | 0.422 | 0.230 | 0.192 | -0.000 | 1/7 | OK |
+| stop_floor_1.5 | 1 cost | 161 | -47.59 | -0.2956 | 23.6% | 0.51 | 48.06 | 0.422 | 0.231 | 0.192 | -0.000 | 1/7 | OK |
+| stop_floor_2.0 | 1 cost | 159 | -45.32 | -0.2851 | 23.9% | 0.51 | 45.79 | 0.406 | 0.222 | 0.185 | -0.000 | 1/7 | OK |
+| stop_floor_2.5 | 1 cost | 156 | -40.91 | -0.2622 | 24.4% | 0.51 | 41.38 | 0.367 | 0.200 | 0.167 | -0.000 | 1/7 | OK |
+| stop_floor_3.0 | 1 cost | 151 | -35.07 | -0.2323 | 24.5% | 0.51 | 35.54 | 0.323 | 0.176 | 0.147 | -0.000 | 0/7 | OK |
+| min_vol_q25 | 1 cost | 123 | -25.98 | -0.2112 | 26.0% | 0.59 | 26.78 | 0.297 | 0.162 | 0.135 | 0.001 | 1/7 | INCONCLUSIVE (<150) |
+| min_vol_q50 | 1 cost | 89 | -26.08 | -0.2931 | 21.3% | 0.40 | 26.55 | 0.254 | 0.138 | 0.115 | 0.000 | 0/7 | INCONCLUSIVE (<150) |
+| min_vol_q75 | 1 cost | 41 | -5.02 | -0.1223 | 26.8% | 0.69 | 6.78 | 0.175 | 0.096 | 0.080 | -0.000 | 1/6 | INCONCLUSIVE (<150) |
+| limit_entry_timeout_4 | 2 exec | 32 | -7.15 | -0.2234 | 34.4% | 0.41 | 7.15 | 0.263 | 0.162 | 0.101 | -0.001 | 1/7 | INCONCLUSIVE (<150) |
+| limit_entry_timeout_8 | 2 exec | 43 | -12.23 | -0.2844 | 27.9% | 0.29 | 12.23 | 0.254 | 0.157 | 0.098 | -0.000 | 0/7 | INCONCLUSIVE (<150) |
+| limit_entry_timeout_16 | 2 exec | 46 | -13.01 | -0.2828 | 26.1% | 0.28 | 13.01 | 0.266 | 0.164 | 0.102 | -0.001 | 0/7 | INCONCLUSIVE (<150) |
+| slippage_atr_0.20 | 2 exec | 161 | -44.67 | -0.2775 | 24.2% | 0.52 | 45.11 | 0.404 | 0.228 | 0.176 | -0.000 | 0/7 | OK |
+| limit8_stop2.5 | 2 exec | 43 | -10.71 | -0.2491 | 27.9% | 0.29 | 10.71 | 0.212 | 0.131 | 0.082 | -0.000 | 0/7 | INCONCLUSIVE (<150) |
+| limit8_stop2.5_minvol_q25 | 2 exec | 34 | -6.12 | -0.1800 | 35.3% | 0.41 | 7.09 | 0.160 | 0.099 | 0.062 | -0.000 | 1/7 | INCONCLUSIVE (<150) |
+| htf1h_ema20_slope3 | 3 regime | 155 | -47.67 | -0.3075 | 23.2% | 0.50 | 48.14 | 0.431 | 0.235 | 0.196 | -0.000 | 1/7 | OK |
+| htf4h_ema20_slope3 | 3 regime | 155 | -44.10 | -0.2845 | 23.9% | 0.51 | 44.57 | 0.408 | 0.223 | 0.186 | -0.000 | 1/7 | OK |
+| adx_min_20 | 3 regime | 64 | -12.13 | -0.1895 | 26.6% | 0.64 | 13.01 | 0.320 | 0.175 | 0.145 | -0.000 | 1/7 | INCONCLUSIVE (<150) |
+| adx_min_25 | 3 regime | 21 | -0.04 | -0.0020 | 28.6% | 1.00 | 4.72 | 0.351 | 0.192 | 0.160 | -0.001 | 2/6 | INCONCLUSIVE (<150) |
+| htf1h_adx20 | 3 regime | 83 | -15.47 | -0.1864 | 31.3% | 0.68 | 22.22 | 0.421 | 0.230 | 0.192 | -0.001 | 2/7 | INCONCLUSIVE (<150) |
+| htf4h_adx20 | 3 regime | 98 | -27.78 | -0.2835 | 23.5% | 0.53 | 28.25 | 0.385 | 0.210 | 0.175 | -0.001 | 1/7 | INCONCLUSIVE (<150) |
+| min_hold_4 | 4 exit | 160 | -42.92 | -0.2683 | 26.2% | 0.56 | 43.39 | 0.428 | 0.234 | 0.195 | -0.000 | 1/7 | OK |
+| min_hold_8 | 4 exit | 159 | -43.37 | -0.2728 | 25.2% | 0.57 | 43.84 | 0.429 | 0.234 | 0.195 | -0.000 | 0/7 | OK |
+| trail_atr_2_no_signal | 4 exit | 219 | -88.45 | -0.4039 | 24.7% | 0.35 | 88.72 | 0.433 | 0.236 | 0.197 | 0.000 | 0/7 | OK |
+| trail_atr_3_no_signal | 4 exit | 171 | -60.23 | -0.3522 | 26.9% | 0.52 | 60.26 | 0.433 | 0.236 | 0.197 | -0.001 | 1/7 | OK |
+| partial_1r_50pct | 4 exit | 181 | -71.80 | -0.3967 | 23.8% | 0.31 | 72.27 | 0.434 | 0.237 | 0.197 | -0.000 | 0/7 | OK |
+| partial_1r_50pct_trail2 | 4 exit | 230 | -100.75 | -0.4380 | 28.7% | 0.29 | 101.02 | 0.432 | 0.235 | 0.196 | 0.000 | 0/7 | OK |
+| cooldown_4 | 5 freq | 149 | -41.64 | -0.2794 | 24.2% | 0.54 | 42.10 | 0.421 | 0.230 | 0.191 | -0.000 | 1/7 | INCONCLUSIVE (<150) |
+| cooldown_8 | 5 freq | 147 | -38.45 | -0.2616 | 24.5% | 0.56 | 38.92 | 0.426 | 0.232 | 0.194 | -0.000 | 1/7 | INCONCLUSIVE (<150) |
+| cooldown_16 | 5 freq | 135 | -36.91 | -0.2734 | 24.4% | 0.55 | 37.38 | 0.430 | 0.235 | 0.196 | -0.000 | 1/7 | INCONCLUSIVE (<150) |
+| max_trades_day_1 | 5 freq | 115 | -39.07 | -0.3397 | 20.9% | 0.47 | 39.07 | 0.444 | 0.242 | 0.202 | -0.001 | 1/7 | INCONCLUSIVE (<150) |
+| max_trades_day_2 | 5 freq | 156 | -53.90 | -0.3455 | 21.8% | 0.45 | 54.36 | 0.428 | 0.234 | 0.195 | -0.000 | 1/7 | OK |
+| setup_score_q50 | 5 freq | 76 | -14.78 | -0.1945 | 30.3% | 0.68 | 21.26 | 0.429 | 0.235 | 0.196 | -0.001 | 2/7 | INCONCLUSIVE (<150) |
+| setup_score_q75 | 5 freq | 42 | -1.96 | -0.0466 | 33.3% | 0.92 | 11.60 | 0.390 | 0.214 | 0.178 | -0.002 | 3/7 | INCONCLUSIVE (<150) |
+| setup_score_q90 | 5 freq | 18 | -6.52 | -0.3623 | 16.7% | 0.46 | 6.52 | 0.351 | 0.193 | 0.161 | -0.002 | 1/7 | INCONCLUSIVE (<150) |
+| session_08_15_utc | 5 freq | 73 | -18.19 | -0.2491 | 27.4% | 0.60 | 20.65 | 0.454 | 0.248 | 0.207 | -0.001 | 2/7 | INCONCLUSIVE (<150) |
+| session_06_13_utc | 5 freq | 45 | -14.56 | -0.3236 | 28.9% | 0.50 | 16.55 | 0.523 | 0.286 | 0.238 | -0.000 | 1/7 | INCONCLUSIVE (<150) |
+| combo_stop2.5_minvol | 6 combo | 118 | -22.13 | -0.1875 | 27.1% | 0.59 | 23.01 | 0.251 | 0.137 | 0.114 | 0.001 | 1/7 | INCONCLUSIVE (<150) |
+| combo_stop2.5_minvol_minhold4 | 6 combo | 118 | -19.99 | -0.1694 | 29.7% | 0.62 | 20.87 | 0.251 | 0.137 | 0.114 | 0.001 | 0/7 | INCONCLUSIVE (<150) |
+| combo_stop2.5_minvol_minhold4_cd4 | 6 combo | 112 | -16.70 | -0.1491 | 30.4% | 0.66 | 17.58 | 0.251 | 0.136 | 0.114 | 0.001 | 0/7 | INCONCLUSIVE (<150) |
+| combo_minvol_score_q50 | 6 combo | 55 | +1.17 | +0.0212 | 36.4% | 1.04 | 7.99 | 0.277 | 0.151 | 0.126 | 0.000 | 3/7 | INCONCLUSIVE (<150) |
+| combo_minvol_score_q75 | 6 combo | 33 | +4.80 | +0.1455 | 36.4% | 1.35 | 4.34 | 0.247 | 0.135 | 0.113 | -0.001 | 3/7 | INCONCLUSIVE (<150) |
+| combo_full_score_q75 | 6 combo | 33 | +3.72 | +0.1126 | 39.4% | 1.29 | 3.26 | 0.220 | 0.120 | 0.100 | -0.001 | 3/7 | INCONCLUSIVE (<150) |
 
 ### Per-fold net R (trades)
 
-| Variant | F0 | F1 | F2 | F3 | F4 | F5 | F6 | F7 | F8 |
-|---|---|---|---|---|---|---|---|---|---|
-| baseline_full_reopt_original | -9.45 (22) | -7.75 (26) | -5.49 (22) | -12.35 (24) | +1.29 (18) | -3.93 (16) | -1.66 (18) | -19.34 (29) | -27.04 (46) |
-| baseline_dev_reopt | -9.45 (22) | -7.75 (26) | -5.49 (22) | -12.35 (24) | +1.29 (18) | -3.93 (16) | -1.66 (18) |
-| baseline_old_long_short | -7.15 (20) | -10.01 (26) | -7.52 (30) | -14.40 (26) | +0.64 (21) | -4.11 (16) | -5.64 (22) |
-| spot_long_only | +1.98 (9) | -8.87 (12) | -0.85 (15) | -4.55 (10) | -2.57 (12) | -0.70 (11) | -2.26 (13) |
-| cost_gate_max_0.15 | -0.56 (1) | -0.72 (3) | -0.13 (1) |
-| min_stop_pct_0.0044 | +0.39 (8) | -5.33 (7) | -0.85 (15) | -7.25 (8) | -2.57 (12) | -1.33 (10) | -1.08 (11) |
-| min_stop_atr_1.0 | +1.98 (9) | -8.87 (12) | -0.85 (15) | -3.93 (10) | -2.57 (12) | -0.70 (11) | -2.26 (13) |
-| min_hold_bars_4 | +1.98 (9) | -6.85 (12) | -0.85 (15) | -2.83 (10) | -2.57 (12) | -1.05 (11) | -2.90 (13) |
-| min_hold_bars_8 | +1.51 (9) | -4.28 (12) | -0.12 (15) | -5.69 (10) | -3.76 (12) | -0.87 (11) | -2.54 (13) |
-| trail_atr_2 | -1.05 (13) | -6.88 (13) | -2.35 (19) | -8.12 (15) | -5.10 (17) | -4.99 (19) | -3.30 (12) |
-| trail_atr_3 | -0.90 (12) | -6.37 (12) | -4.10 (18) | -8.22 (11) | -3.63 (9) | -5.93 (15) | -5.04 (11) |
-| limit_entry_timeout_8 | -1.70 (4) | +1.58 (3) | -1.88 (3) | -0.90 (4) | -0.30 (3) | -0.98 (3) |
-| limit_entry_timeout_4 | -1.70 (4) | +1.84 (2) | -1.88 (3) | +0.35 (2) | -0.47 (2) | -0.54 (2) |
-| slippage_atr_0.20 | +2.25 (9) | -8.18 (12) | -1.39 (15) | -4.47 (10) | -3.31 (12) | -0.77 (11) | -2.38 (13) |
-| regime_htf_4h_ema20 | +1.98 (9) | -8.19 (11) | -0.85 (15) | -4.55 (10) | -1.38 (11) | -0.83 (11) | -2.26 (13) |
-| min_vol_pct_0.002 | +0.01 (6) | -2.36 (7) | -0.85 (15) | -4.79 (6) | -2.57 (12) | +0.36 (8) | +0.29 (10) |
-| regime_htf_plus_min_vol | +0.01 (6) | -1.68 (6) | -0.85 (15) | -4.79 (6) | -1.38 (11) | +0.23 (8) | +0.29 (10) |
-| cooldown_bars_4 | +1.98 (9) | -7.45 (10) | -2.29 (15) | -3.06 (8) | -2.57 (12) | -0.49 (10) | -1.44 (12) |
-| cooldown_bars_8 | +1.98 (9) | -7.45 (10) | -0.64 (14) | -3.59 (8) | -1.58 (12) | -0.49 (10) | -1.31 (12) |
-| cooldown_bars_16 | +2.85 (9) | -7.45 (10) | -3.86 (13) | -2.47 (7) | -1.47 (10) | +0.32 (9) | -0.98 (11) |
-| cost_gate_plus_min_hold4 | -0.56 (1) | -0.72 (3) | -0.13 (1) |
-| cost_gate_plus_cooldown4 | -0.56 (1) | -0.72 (3) | -0.13 (1) |
-| cost_gate_minhold4_cooldown4 | -0.56 (1) | -0.72 (3) | -0.13 (1) |
+| Variant | F0 | F1 | F2 | F3 | F4 | F5 | F6 |
+|---|---|---|---|---|---|---|---|
+| baseline_fixed_perp_funding | -7.15 (20) | -9.94 (26) | -7.55 (30) | -14.34 (26) | +0.63 (21) | -4.15 (16) | -5.65 (22) |
+| baseline_dev_reopt_perp_funding | -9.44 (22) | -7.67 (26) | -5.51 (22) | -12.29 (24) | +1.29 (18) | -3.97 (16) | -1.67 (18) |
+| cost_gate_0.10 | +0.55 (2) | -0.27 (2) | +0.19 (2) |
+| cost_gate_0.15 | -0.56 (1) | +0.42 (2) | +1.13 (3) | -0.71 (1) | -3.19 (9) | +0.05 (3) |
+| cost_gate_0.20 | -1.85 (4) | -0.17 (4) | -2.20 (8) | -1.54 (2) | -1.14 (15) | +0.52 (4) |
+| min_stop_atr_1.0 | -7.15 (20) | -9.94 (26) | -7.55 (30) | -13.72 (26) | +0.63 (21) | -4.15 (16) | -5.65 (22) |
+| stop_floor_1.5 | -7.14 (20) | -9.86 (26) | -7.55 (30) | -13.87 (26) | +0.63 (21) | -4.15 (16) | -5.65 (22) |
+| stop_floor_2.0 | -6.53 (20) | -9.03 (26) | -7.02 (29) | -14.00 (26) | +0.79 (21) | -3.92 (15) | -5.61 (22) |
+| stop_floor_2.5 | -5.88 (20) | -7.59 (25) | -5.68 (28) | -13.79 (26) | +0.24 (21) | -3.88 (15) | -4.33 (21) |
+| stop_floor_3.0 | -5.22 (19) | -6.87 (25) | -5.24 (27) | -10.49 (23) | -0.04 (21) | -3.57 (15) | -3.65 (21) |
+| min_vol_q25 | -4.40 (12) | -1.84 (14) | -7.55 (30) | -8.59 (15) | +0.63 (21) | -2.22 (13) | -2.01 (18) |
+| min_vol_q50 | -5.18 (8) | -4.71 (11) | -6.83 (21) | -4.50 (8) | -0.17 (19) | -1.16 (8) | -3.54 (14) |
+| min_vol_q75 | -0.59 (2) | -0.82 (9) | -3.60 (6) | -0.63 (17) | -0.79 (1) | +1.42 (6) |
+| limit_entry_timeout_4 | -1.32 (2) | -0.20 (7) | -0.17 (6) | -4.27 (8) | +0.17 (4) | -0.82 (3) | -0.54 (2) |
+| limit_entry_timeout_8 | -1.32 (2) | -0.20 (7) | -1.14 (8) | -4.96 (10) | -1.08 (6) | -0.66 (4) | -2.87 (6) |
+| limit_entry_timeout_16 | -1.95 (4) | -0.20 (7) | -1.14 (8) | -4.96 (10) | -1.08 (6) | -0.80 (5) | -2.87 (6) |
+| slippage_atr_0.20 | -5.89 (20) | -7.75 (26) | -8.73 (30) | -10.87 (25) | -1.44 (22) | -4.16 (16) | -5.82 (22) |
+| limit8_stop2.5 | -0.93 (2) | -0.13 (7) | -1.09 (8) | -4.78 (10) | -0.89 (6) | -0.48 (4) | -2.41 (6) |
+| limit8_stop2.5_minvol_q25 | -0.52 (1) | +1.49 (3) | -1.09 (8) | -2.54 (7) | -0.89 (6) | -0.48 (4) | -2.09 (5) |
+| htf1h_ema20_slope3 | -7.15 (20) | -9.94 (26) | -7.27 (29) | -14.93 (24) | +2.14 (19) | -4.88 (15) | -5.65 (22) |
+| htf4h_ema20_slope3 | -7.15 (20) | -9.94 (26) | -7.55 (30) | -8.80 (23) | +0.63 (21) | -4.28 (16) | -7.01 (19) |
+| adx_min_20 | -2.56 (10) | -1.16 (9) | -3.95 (12) | -3.18 (10) | +2.48 (12) | -3.25 (4) | -0.50 (7) |
+| adx_min_25 | -1.16 (3) | +1.38 (6) | -0.90 (2) | +3.75 (6) | -1.61 (2) | -1.51 (2) |
+| htf1h_adx20 | -3.52 (7) | -2.92 (18) | -4.36 (18) | -8.98 (16) | +5.36 (7) | +2.34 (3) | -3.38 (14) |
+| htf4h_adx20 | -3.57 (6) | -7.92 (21) | -7.38 (25) | -4.82 (11) | +2.94 (9) | -1.23 (11) | -5.80 (15) |
+| min_hold_4 | -7.42 (20) | -8.16 (26) | -3.77 (29) | -13.77 (26) | +0.14 (21) | -3.63 (16) | -6.31 (22) |
+| min_hold_8 | -8.48 (20) | -6.21 (26) | -1.33 (28) | -16.75 (26) | -1.12 (21) | -3.97 (16) | -5.52 (22) |
+| trail_atr_2_no_signal | -14.11 (26) | -16.61 (31) | -9.21 (37) | -25.66 (43) | -6.90 (32) | -9.78 (27) | -6.19 (23) |
+| trail_atr_3_no_signal | -13.79 (22) | +0.51 (26) | -6.47 (31) | -18.61 (32) | -2.83 (18) | -10.43 (21) | -8.61 (21) |
+| partial_1r_50pct | -8.43 (20) | -12.80 (26) | -7.92 (30) | -24.23 (35) | -5.48 (26) | -5.91 (20) | -7.03 (24) |
+| partial_1r_50pct_trail2 | -15.76 (26) | -17.30 (31) | -9.89 (38) | -31.05 (46) | -9.69 (36) | -11.08 (29) | -5.96 (24) |
+| cooldown_4 | -6.89 (19) | -8.52 (24) | -7.41 (27) | -10.68 (22) | +0.63 (21) | -3.94 (15) | -4.82 (21) |
+| cooldown_8 | -6.89 (19) | -7.51 (24) | -6.28 (25) | -11.71 (22) | +1.83 (21) | -3.94 (15) | -3.96 (21) |
+| cooldown_16 | -5.14 (18) | -6.13 (23) | -10.74 (23) | -9.38 (20) | +2.39 (18) | -3.22 (14) | -4.68 (19) |
+| max_trades_day_1 | -8.07 (15) | -6.15 (21) | -10.12 (19) | -8.02 (17) | +1.94 (17) | -0.65 (11) | -8.00 (15) |
+| max_trades_day_2 | -7.15 (20) | -9.94 (26) | -9.10 (28) | -15.31 (24) | +0.52 (21) | -4.15 (16) | -8.77 (21) |
+| setup_score_q50 | -3.52 (8) | -8.89 (17) | -1.32 (15) | -5.11 (10) | +6.65 (9) | -3.40 (7) | +0.81 (10) |
+| setup_score_q75 | -0.93 (2) | -8.86 (9) | +1.50 (9) | -0.89 (7) | +5.86 (7) | -1.78 (3) | +3.14 (5) |
+| setup_score_q90 | -0.93 (2) | -2.74 (4) | +1.17 (4) | -0.80 (4) | -0.62 (1) | -1.61 (2) | -0.98 (1) |
+| session_08_15_utc | -1.38 (7) | -5.18 (9) | -4.05 (20) | -8.55 (13) | +1.16 (8) | +0.03 (6) | -0.21 (10) |
+| session_06_13_utc | -0.30 (4) | -1.87 (4) | -6.97 (14) | -3.50 (7) | -1.93 (2) | +0.62 (3) | -0.61 (11) |
+| combo_stop2.5_minvol | -3.63 (12) | -1.54 (13) | -5.68 (28) | -8.30 (15) | +0.24 (21) | -1.96 (12) | -1.25 (17) |
+| combo_stop2.5_minvol_minhold4 | -3.84 (12) | -1.04 (13) | -5.05 (28) | -7.20 (15) | -0.19 (21) | -1.20 (12) | -1.46 (17) |
+| combo_stop2.5_minvol_minhold4_cd4 | -3.42 (11) | -1.04 (13) | -4.33 (26) | -5.14 (12) | -0.19 (21) | -1.20 (12) | -1.38 (17) |
+| combo_minvol_score_q50 | -1.74 (4) | +0.49 (10) | -1.32 (15) | -4.00 (5) | +6.65 (9) | -1.48 (4) | +2.55 (8) |
+| combo_minvol_score_q75 | -0.93 (2) | -0.20 (4) | +1.50 (9) | -3.17 (4) | +5.86 (7) | -1.40 (2) | +3.14 (5) |
+| combo_full_score_q75 | -0.93 (2) | -0.20 (4) | +1.12 (9) | -1.48 (4) | +4.71 (7) | -1.36 (2) | +1.86 (5) |
 
-## Timeframe comparison
+## Setup-score bucket analysis
 
-| Timeframe | Variant | Trades | Net R | Avg R | Win% | PF | MaxDD R | Avg cost R | Pos folds | Status |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 15m | baseline_old_long_short | 161 | -48.19 | -0.2993 | 23.6% | 0.51 | 48.66 | 0.426 | 1/7 | OK |
-| 15m | spot_long_only | 82 | -17.82 | -0.2174 | 25.6% | 0.60 | 21.60 | 0.388 | 1/7 | INCONCLUSIVE (<150) |
-| 15m | cost_gate_max_0.15 | 5 | -1.40 | -0.2807 | 0.0% | 0.00 | 1.40 | 0.118 | 0/3 | INCONCLUSIVE (<150) |
-| 15m | min_hold_bars_4 | 82 | -15.06 | -0.1836 | 29.3% | 0.65 | 18.84 | 0.388 | 1/7 | INCONCLUSIVE (<150) |
-| 15m | trail_atr_2 | 108 | -31.78 | -0.2943 | 26.9% | 0.48 | 34.99 | 0.391 | 0/7 | INCONCLUSIVE (<150) |
-| 15m | trail_atr_3 | 88 | -34.18 | -0.3884 | 31.8% | 0.41 | 35.09 | 0.391 | 0/7 | INCONCLUSIVE (<150) |
-| 15m | limit_entry_timeout_8 | 20 | -4.18 | -0.2090 | 35.0% | 0.37 | 4.18 | 0.220 | 1/6 | INCONCLUSIVE (<150) |
-| 15m | regime_htf_4h_ema20 | 80 | -16.08 | -0.2011 | 26.2% | 0.62 | 19.86 | 0.393 | 1/7 | INCONCLUSIVE (<150) |
-| 15m | cooldown_bars_4 | 76 | -15.32 | -0.2016 | 26.3% | 0.63 | 19.72 | 0.383 | 1/7 | INCONCLUSIVE (<150) |
-| 1H | baseline_old_long_short | 274 | -4.93 | -0.0180 | 33.2% | 0.95 | 16.80 | 0.173 | 18/45 | OK |
-| 1H | spot_long_only | 136 | +7.11 | +0.0523 | 33.1% | 1.14 | 12.44 | 0.176 | 17/40 | INCONCLUSIVE (<150) |
-| 1H | cost_gate_max_0.15 | 74 | -3.00 | -0.0405 | 31.1% | 0.85 | 7.78 | 0.099 | 15/35 | INCONCLUSIVE (<150) |
-| 1H | min_hold_bars_4 | 136 | +6.84 | +0.0503 | 34.6% | 1.13 | 13.32 | 0.176 | 17/40 | INCONCLUSIVE (<150) |
-| 1H | trail_atr_2 | 176 | +15.81 | +0.0898 | 34.1% | 1.24 | 15.33 | 0.176 | 16/40 | OK |
-| 1H | trail_atr_3 | 137 | +17.40 | +0.1270 | 30.7% | 1.26 | 14.78 | 0.167 | 15/40 | INCONCLUSIVE (<150) |
-| 1H | limit_entry_timeout_8 | 39 | +8.23 | +0.2111 | 38.5% | 1.72 | 6.22 | 0.122 | 11/25 | INCONCLUSIVE (<150) |
-| 1H | regime_htf_4h_ema20 | 136 | +7.11 | +0.0523 | 33.1% | 1.14 | 12.44 | 0.176 | 17/40 | INCONCLUSIVE (<150) |
-| 1H | cooldown_bars_4 | 128 | +7.66 | +0.0598 | 33.6% | 1.16 | 12.46 | 0.176 | 16/40 | INCONCLUSIVE (<150) |
-| 4H | baseline_old_long_short | 60 | +1.53 | +0.0256 | 35.0% | 1.08 | 9.05 | 0.081 | 12/30 | INCONCLUSIVE (<150) |
-| 4H | spot_long_only | 23 | +1.76 | +0.0767 | 30.4% | 1.26 | 6.01 | 0.068 | 4/16 | INCONCLUSIVE (<150) |
-| 4H | cost_gate_max_0.15 | 23 | -1.71 | -0.0743 | 30.4% | 0.75 | 6.01 | 0.065 | 4/16 | INCONCLUSIVE (<150) |
-| 4H | min_hold_bars_4 | 23 | +0.91 | +0.0397 | 30.4% | 1.12 | 6.86 | 0.068 | 4/16 | INCONCLUSIVE (<150) |
-| 4H | trail_atr_2 | 28 | +8.33 | +0.2976 | 32.1% | 2.00 | 6.13 | 0.068 | 5/16 | INCONCLUSIVE (<150) |
-| 4H | trail_atr_3 | 23 | +8.16 | +0.3546 | 30.4% | 1.77 | 8.70 | 0.068 | 5/16 | INCONCLUSIVE (<150) |
-| 4H | limit_entry_timeout_8 | 6 | +0.35 | +0.0588 | 50.0% | 1.47 | 0.75 | 0.039 | 2/4 | INCONCLUSIVE (<150) |
-| 4H | regime_htf_4h_ema20 | 16 | +3.93 | +0.2457 | 37.5% | 2.06 | 2.85 | 0.064 | 4/13 | INCONCLUSIVE (<150) |
-| 4H | cooldown_bars_4 | 22 | +1.97 | +0.0893 | 31.8% | 1.29 | 5.81 | 0.066 | 4/16 | INCONCLUSIVE (<150) |
+Expectancy by setup-score bucket on the unfiltered fixed-parameter baseline (perp funding):
 
-## Parameter stability heatmap (fixed-parameter walk-forward)
+| Score bucket | Trades | Net R | Avg R | Win% |
+|---|---:|---:|---:|---:|
+| <2 | 28 | -6.41 | -0.2290 | 21.4% |
+| 2-3 | 33 | -11.76 | -0.3564 | 18.2% |
+| 3-4 | 28 | -12.79 | -0.4567 | 25.0% |
+| 4-5 | 16 | -7.87 | -0.4919 | 18.8% |
+| >=5 | 42 | -1.96 | -0.0466 | 33.3% |
 
-Cells are **net R (trades)** on the development window.
+The score is `pullback_depth_atr + trend_separation_atr + bar_range_atr + volume_ratio` on the signal bar. Only the top bucket improved materially; the buckets are not monotonic, so the score does not show a robust monotonic relationship with outcome.
 
-### 15m, long-only baseline config
+## Session filter check
+
+| Variant | Trades | Net R | Avg R | Positive folds | Meets >=6/9-fold rule? |
+|---|---:|---:|---:|---:|---|
+| session_08_15_utc | 73 | -18.19 | -0.2491 | 2/7 | no |
+| session_06_13_utc | 45 | -14.56 | -0.3236 | 1/7 | no |
+
+## SPOT long-only sensitivity (same 15m signals, no shorts, no funding)
+
+| Variant | Trades | Net R | Avg R | Win% | PF | MaxDD R | Avg cost R | Fees R | Slippage R | Pos folds | Status |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| spot_long_only_baseline | 82 | -17.82 | -0.2174 | 25.6% | 0.60 | 21.60 | 0.388 | 0.212 | 0.176 | 0.000 | 1/7 | INCONCLUSIVE (<150) |
+| spot_long_only_setup_score_q90 | 7 | -2.41 | -0.3443 | 14.3% | 0.53 | 3.17 | 0.305 | 0.167 | 0.139 | 0.000 | 1/4 | INCONCLUSIVE (<150) |
+| spot_long_only_minvol_q25 | 66 | -8.14 | -0.1233 | 27.3% | 0.74 | 13.61 | 0.310 | 0.169 | 0.141 | 0.000 | 3/7 | INCONCLUSIVE (<150) |
+| spot_long_only_minvol_score_q75 | 11 | +4.87 | +0.4429 | 36.4% | 2.07 | 2.83 | 0.295 | 0.161 | 0.134 | 0.000 | 3/5 | INCONCLUSIVE (<150) |
+| spot_long_only_stop2.5_minvol | 62 | -5.38 | -0.0868 | 29.0% | 0.79 | 11.15 | 0.262 | 0.143 | 0.119 | 0.000 | 4/7 | INCONCLUSIVE (<150) |
+| spot_long_only_final_risk | 11 | +4.99 | +0.4536 | 45.5% | 2.33 | 2.04 | 0.251 | 0.137 | 0.114 | 0.000 | 3/5 | INCONCLUSIVE (<150) |
+
+## Parameter stability heatmaps (fixed-parameter walk-forward, development window)
+
+### Baseline risk (perp funding): pullback_window x swing_lookback
 
 | pullback \ swing | 5 | 10 | 20 |
 |---|---|---|---|
-| 4 | -12.73 (65) | -13.82 (65) | -12.62 (65) |
-| 8 | -14.60 (82) | -17.82 (82) | -15.68 (82) |
-| 12 | -18.71 (86) | -21.28 (86) | -18.22 (86) |
+| 4 | -31.88 (129) | -33.49 (128) | -29.07 (126) |
+| 8 | -44.92 (161) | -48.15 (161) | -43.08 (160) |
+| 12 | -53.71 (168) | -54.94 (168) | -48.46 (167) |
 
-Chosen plateau parameters: **pullback_window=8, swing_lookback=10** — fallback default (no eligible cell)
+Cells are net R (trades). Chosen plateau: **pullback_window=4, swing_lookback=10** — best neighbour-average net R (-36.37)
 
-### 1H, final config (trail_atr_2)
+### ATR stop floor x minimum-volatility threshold (pw=8, sl=10)
+
+| stop_floor \ min_vol_pct | 0.000000 | 0.001866 | 0.002639 |
+|---|---|---|---|
+| 2.0 | -45.32 (159) | -24.49 (121) | -24.00 (87) |
+| 2.5 | -40.91 (156) | -22.13 (118) | -20.78 (84) |
+| 3.0 | -35.07 (151) | -19.03 (114) | -17.71 (81) |
+| 3.5 | -32.22 (151) | -17.77 (114) | -15.33 (81) |
+
+### Final risk configuration (stop_floor_atr=2.5, min_vol_pct=0.001866 (ATR% q25), min_hold_bars=4, cooldown_bars=4, min_setup_score=5.048 (entry-score q75)): pullback_window x swing_lookback
 
 | pullback \ swing | 5 | 10 | 20 |
 |---|---|---|---|
-| 4 | +12.82 (115) | +12.98 (115) | +9.09 (115) |
-| 8 | +15.56 (177) | +15.81 (176) | +11.39 (176) |
-| 12 | +13.20 (184) | +13.86 (183) | +9.95 (183) |
+| 4 | +2.32 (29) | +2.38 (29) | +2.32 (29) |
+| 8 | +3.66 (33) | +3.72 (33) | +3.62 (33) |
+| 12 | +3.66 (33) | +3.72 (33) | +3.62 (33) |
 
-Chosen plateau parameters: **pullback_window=8, swing_lookback=10** — interior plateau; all 4 neighbours positive, avg +13.45R
+Cells are net R (trades). Chosen plateau: **pullback_window=8, swing_lookback=10** — interior plateau; all 4 neighbours positive, avg +3.34R
 
-## Final configuration: `1H:trail_atr_2[pullback_window=8,swing_lookback=10]`
+## Final configuration
 
-### Final full-period walk-forward (run once after fixing parameters)
+- Name: `15m:combo_stop2.5_minvol_minhold4_cd4_score_q75[pullback_window=8,swing_lookback=10]`
+- Risk parameters: `stop_floor_atr=2.5, min_vol_pct=0.001866 (ATR% q25), min_hold_bars=4, cooldown_bars=4, min_setup_score=5.048 (entry-score q75)`
+- Costs: 6bp taker / 2bp maker, 5bp fixed slippage, funding 1bp/8h (perp model)
 
-| Scope | Trades | Net R | Avg R | Win% | PF | MaxDD R | Avg cost R | Pos folds | Status |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| Full period | 178 | +17.08 | +0.0959 | 34.3% | 1.25 | 15.33 | 0.177 | 17/41 | OK |
-| Holdout last 90d | 1 | +2.51 | +2.5117 | 100.0% | inf | 0.00 | 0.259 | 1/1 | INCONCLUSIVE (<150) |
+### Final full-period walk-forward and holdout (run once after fixing parameters)
 
-Holdout per-fold: [{"fold": 46, "trades": 1, "net_r": 2.512, "expectancy_r": 2.5117}]
-Holdout exit reasons: {"trail": 1}
-Holdout regimes: {"bear": 1}
+| Scope | Trades | Net R | Avg R | Win% | PF | MaxDD R | Avg cost R | Fees R | Slippage R | Funding R | Pos folds | Status |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| Full period | 49 | +0.78 | +0.0159 | 36.7% | 1.04 | 4.17 | 0.230 | 0.126 | 0.105 | -0.000 | 4/9 | INCONCLUSIVE (<150) |
+| Holdout last 90d | 13 | -2.92 | -0.2245 | 30.8% | 0.36 | 4.17 | 0.245 | 0.134 | 0.112 | -0.000 | 1/2 | INCONCLUSIVE (<150) |
 
-Final full-period regime breakdown: bull 137, sideways 32, bear 9.
-Final full-period exit reasons: trail 170, stop 7, end_of_data 1.
+Holdout per-fold: [{"fold": 7, "trades": 4, "net_r": 0.088, "expectancy_r": 0.0219}, {"fold": 8, "trades": 9, "net_r": -3.006, "expectancy_r": -0.334}]
+Holdout exit reasons: {"signal": 12, "stop": 1}
+Holdout regimes: {"bear": 7, "bull": 6}
 
-## Summary — what helped, what didn't, and whether any configuration is positive
+### Breakeven analysis (final full-period walk-forward)
 
-### Integrity / Step 0
-- The original full-period baseline reproduced exactly: 221 trades, -85.71R, -0.3878R/trade, 22.2% win rate, PF 0.37, 1/9 positive folds.
-- Look-ahead audit passed: indicators and swing stops use only closed-bar data, and signals fill on the next bar's open. `gross_r` already embeds slippage; fees are subtracted separately (`r_multiple = gross_r - fees_r - funding_r`).
-- The spot/short mismatch was resolved by making every new SPOT variant long-only. The original long+short baseline is retained for reference only; short funding remains unmodelled because the stored SPOT data has no `funding_rate` column.
+- Achieved: win rate 36.7%, avg win +1.060R, avg loss -0.591R, avg R/trade +0.0159R.
+- Required win rate to break even: 35.8% (achieved 36.7%).
+- Required avg win at the achieved win rate: +1.017R (achieved +1.060R).
 
-### 15m results (development window, 7 folds, fixed 8/10 unless noted)
-- **No 15m configuration has positive net expectancy after costs.** Every long-only 15m variant is negative, and all long-only 15m variants have fewer than 150 trades on the development window (flagged inconclusive).
-- **Cost gate (`max_cost_r=0.15`)** is far too strict for this strategy: it filters 82 -> 5 trades (77 filtered out), moving net R from -17.82 to -1.40 and avg cost from 0.388R to 0.118R. It removes almost all trades rather than finding an edge.
-- **Minimum stop floor (`min_stop_pct=0.0044`)** filters 11 trades (82 -> 71) and slightly worsens net R (-17.82 -> -18.03). `min_stop_atr=1.0` leaves 82 trades but changes the entries selected and improves net R only to -17.21.
-- **`min_hold_bars`** (4 or 8) is mildly the best 15m exit tweak: net R -17.82 -> -15.06 / -15.74, still negative and inconclusive.
-- **ATR trailing exits** are worse on 15m (trail 2: -31.78R, trail 3: -34.18R) because they cut trades before the trend develops and re-enter repeatedly.
-- **Limit-order entries** fill rarely (20 trades at timeout 8, 15 at timeout 4) and remain negative; maker fees and lower costs do not compensate for missed entries.
-- **Volatility-scaled slippage** (0.20 ATR) is close to flat 5bp on average and changes little (-17.82 -> -18.25).
-- **Regime filters** reduce losses but do not create an edge: HTF 4H EMA20 -16.08R, min-vol 0.002 -9.91R, combined -8.18R (62 trades, 3/7 positive folds).
-- **Cooldown** 4/8/16 reduces churn and losses modestly (-15.32 / -13.08 / -13.07R) but stays negative and inconclusive.
-- Stacking cost gate with min-hold/cooldown inherits the cost gate's 5-trade sample, so it is not evidence of an edge.
-- Regime labels are populated on every trade: the long-only 15m baseline has bull 62, sideways 14, bear 6; the final 1H config has bull 137, sideways 32, bear 9.
+### Breakeven analysis (holdout)
 
-### Timeframe test (same logic, costs fixed per trade)
-- **1H is much better than 15m** because stops are wider and cost in R is lower: long-only baseline +7.11R (136 trades, inconclusive); **`trail_atr_2` +15.81R over 176 trades, avg +0.0898R, 34.1% win, PF 1.24, maxDD 15.33R, 16/40 positive folds** (meets the 150-trade threshold on the 8-year 1H history).
-- 1H `trail_atr_3` gives +17.40R but only 137 trades (inconclusive); cost gate on 1H filters 136 -> 74 trades and turns +7.11R into -3.00R; cooldown 4 is +7.66R/128 trades (inconclusive).
-- 4H is positive but tiny: at most 28 trades across all variants (all inconclusive).
-- Caveat: 1H data starts in 2018 while 15m starts in 2024-12. Restricting 1H to the same start as 15m leaves only 19 trades (+5.48R, inconclusive); 4H leaves 2 trades. The full-history 1H edge is also concentrated in 2019 (+13.43R); 2024 and 2025 are negative (-2.47R, -3.33R) and 2026 is +1.34R. This is not a robust multi-year edge.
+- Achieved: win rate 30.8%, avg win +0.417R, avg loss -0.509R, avg R/trade -0.2245R.
+- Required win rate to break even: 55.0% (achieved 30.8%).
+- Required avg win at the achieved win rate: +1.146R (achieved +0.417R).
 
-### Parameter stability
-- 15m grid (long-only): all 9 cells are negative (-12.62R to -21.28R) and all have 65-86 trades; no cell reaches 150 trades. Chosen fallback 8/10 is only nominal.
-- 1H grid (`trail_atr_2`): a stable positive plateau across pullback 8/12 x swing 5/10/20 (+9.95R to +15.81R, 176-184 trades; pullback 4 has 115 trades). Chosen **pullback_window=8, swing_lookback=10** as the interior cell with all four neighbours positive (neighbour avg +13.45R), not an isolated peak.
+## Summary
 
-### Final answer
-- **No 15m configuration has positive net expectancy after costs.** The only configuration with >=150 trades and positive net expectancy is the **1H long-only trailing-stop variant** (`signal_exit_enabled=False`, `trail_atr=2`, `pullback_window=8`, `swing_lookback=10`): full-period fixed-parameter walk-forward 178 trades, **+17.08R**, +0.0959R/trade, 34.3% win, PF 1.25, maxDD 15.33R, 17/41 positive folds.
-- That result is **weak and not validated out-of-sample**: the untouched last-90-day holdout produced only **1 trade (+2.51R, PF inf)**, far below the 150-trade requirement, and the full-history edge is concentrated in 2019 with 2024-2025 negative. Treat it as inconclusive rather than a deployable edge; do not tune further on this sample.
+- Fixed-parameter perp baseline (8,10) on development: 161 trades, net -48.15R, -0.2991R/trade, avg cost 0.426R.
+- Best single change by avg R/trade: `cost_gate_0.10` — 6 trades, net +0.47R, +0.0781R/trade, win 33.3%, avg cost 0.080R (INCONCLUSIVE (<150)).
+- Closest single change with a non-trivial sample (>=30 trades): `setup_score_q75` — 42 trades, net -1.96R, -0.0466R/trade, win 33.3%, avg cost 0.390R (INCONCLUSIVE (<150)).
+- Best avg R/trade among all tested variants: `combo_minvol_score_q75` — 33 trades, net +4.80R, +0.1455R/trade (INCONCLUSIVE (<150)).
+- Variants meeting the >=150 trade rule: 16; of those with positive avg R/trade: 0.
+- Variants with average total cost < 0.15R: 3 (cost_gate_0.10, cost_gate_0.15, cost_gate_0.20).
+- Final configuration on full-period walk-forward: 49 trades, net +0.78R, +0.0159R/trade, INCONCLUSIVE (<150).
+- Final configuration on the 90-day holdout: 13 trades, net -2.92R, -0.2245R/trade, INCONCLUSIVE (<150).
+- Validated positive expectancy on both walk-forward and holdout with >=150 trades: NO.
 
