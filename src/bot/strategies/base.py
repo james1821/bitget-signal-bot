@@ -109,6 +109,9 @@ class RiskParams:
     # Minimum volatility filter: ATR/close must be at least this fraction.
     # 0 disables the filter.
     min_vol_pct: float = 0.0
+    # Chop filter: ADX(adx_n) must be at least min_adx. 0 disables the filter.
+    min_adx: float = 0.0
+    adx_n: int = 14
 
     def __post_init__(self) -> None:
         if self.stop_atr <= 0 or self.take_profit_atr < 0:
@@ -125,6 +128,7 @@ class RiskParams:
             ("min_stop_atr", self.min_stop_atr),
             ("stop_floor_atr", self.stop_floor_atr),
             ("min_vol_pct", self.min_vol_pct),
+            ("min_adx", self.min_adx),
         ):
             if not math.isfinite(value):
                 raise ValueError(f"{name} must be finite, got {value!r}")
@@ -138,6 +142,7 @@ class RiskParams:
             ("min_stop_atr", self.min_stop_atr),
             ("stop_floor_atr", self.stop_floor_atr),
             ("min_vol_pct", self.min_vol_pct),
+            ("min_adx", self.min_adx),
         ):
             if value < 0:
                 raise ValueError(f"{name} must be non-negative")
@@ -153,6 +158,8 @@ class RiskParams:
             raise ValueError("htf_ema_bars must be non-negative")
         if self.htf_slope_bars < 1:
             raise ValueError("htf_slope_bars must be >= 1")
+        if self.adx_n < 1:
+            raise ValueError("adx_n must be >= 1")
         if self.intrabar_priority not in {"stop_first", "target_first"}:
             raise ValueError("intrabar_priority must be 'stop_first' or 'target_first'")
 
@@ -385,6 +392,8 @@ class Candidate:
             base += f"|htf={self.risk.htf_ema_bars}/{self.risk.htf_slope_bars}"
         if self.risk.min_vol_pct > 0:
             base += f"|min_vol={self.risk.min_vol_pct:g}"
+        if self.risk.min_adx > 0:
+            base += f"|min_adx={self.risk.min_adx:g}"
         return base
 
 

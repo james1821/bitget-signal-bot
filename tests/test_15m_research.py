@@ -342,6 +342,22 @@ def test_min_volatility_filter_rejects_quiet_bars() -> None:
     assert bool(vol_ok_loud[-1])
 
 
+def test_min_adx_chop_filter_blocks_ranging_bars() -> None:
+    from bot.strategies.fifteen_min import regime_filters
+
+    n = 80
+    # Alternating up/down bars: directional movement is low, ADX stays low.
+    chop = [100.0 + (0.5 if i % 2 == 0 else 0.0) for i in range(n)]
+    frame_chop = atr_bars(chop, range_width=1.0)
+    _, _, vol_ok_chop = regime_filters(frame_chop, RiskParams(min_adx=25.0, adx_n=14))
+    assert not bool(vol_ok_chop[-1])
+
+    trend = [100.0 + 0.5 * i for i in range(n)]
+    frame_trend = atr_bars(trend, range_width=1.0)
+    _, _, vol_ok_trend = regime_filters(frame_trend, RiskParams(min_adx=25.0, adx_n=14))
+    assert bool(vol_ok_trend[-1])
+
+
 def test_regime_column_is_populated_in_walk_forward() -> None:
     from bot.validation.walkforward import WalkForwardConfig, walk_forward
 

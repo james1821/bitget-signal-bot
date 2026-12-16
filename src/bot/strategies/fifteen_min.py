@@ -38,6 +38,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from bot.features.advanced import adx
 from bot.features.bxtrender import (
     IMPLEMENTATION_LABEL,
     PROVENANCE_NOTE,
@@ -117,6 +118,17 @@ def regime_filters(
         vol_ok = (atr_pct >= float(risk.min_vol_pct)).fillna(False).to_numpy(dtype=bool)
     else:
         vol_ok = np.ones(n, dtype=bool)
+    if float(risk.min_adx) > 0:
+        adx_values, _, _ = adx(
+            df["high"].astype("float64"),
+            df["low"].astype("float64"),
+            close,
+            period=int(risk.adx_n),
+        )
+        chop_ok = (
+            (adx_values >= float(risk.min_adx)).fillna(False).to_numpy(dtype=bool)
+        )
+        vol_ok = vol_ok & chop_ok
     return htf_long, htf_short, vol_ok
 
 
