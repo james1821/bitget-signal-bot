@@ -94,6 +94,10 @@ class RiskParams:
     # False disables the strategy's opposing-signal exit entirely, so an ATR
     # trailing stop (trail_atr) or the emergency stop is the exit.
     signal_exit_enabled: bool = True
+    # Limit-order entry: fill only if price trades through Signals.limit_price
+    # within limit_timeout_bars, paying the maker fee instead of the taker fee.
+    limit_entry: bool = False
+    limit_timeout_bars: int = 8
 
     def __post_init__(self) -> None:
         if self.stop_atr <= 0 or self.take_profit_atr < 0:
@@ -128,6 +132,8 @@ class RiskParams:
             raise ValueError("cooldown_bars must be non-negative")
         if self.min_hold_bars < 0:
             raise ValueError("min_hold_bars must be non-negative")
+        if self.limit_timeout_bars < 1:
+            raise ValueError("limit_timeout_bars must be >= 1")
         if self.intrabar_priority not in {"stop_first", "target_first"}:
             raise ValueError("intrabar_priority must be 'stop_first' or 'target_first'")
 
@@ -194,6 +200,9 @@ class Signals:
     position: pd.Series
     stop_atr: pd.Series | None = None
     take_profit_atr: pd.Series | None = None
+    # Optional per-bar limit price for limit-order entries, indexed at the
+    # signal bar. NaN means no limit price is available for that bar.
+    limit_price: pd.Series | None = None
 
     def __post_init__(self) -> None:
         valid = self.position.dropna().unique()
@@ -208,6 +217,7 @@ class Signals:
         for label, series in (
             ("stop_atr", self.stop_atr),
             ("take_profit_atr", self.take_profit_atr),
+            ("limit_price", self.limit_price),
         ):
             if series is None:
                 continue
@@ -348,6 +358,8 @@ class Candidate:
             base += f"|min_hold={self.risk.min_hold_bars}"
         if not self.risk.signal_exit_enabled:
             base += "|no_signal_exit"
+        if self.risk.limit_entry:
+            base += f"|limit={self.risk.limit_timeout_bars}"
         return base
 
 

@@ -6,6 +6,7 @@ All fixtures use ``atr_n=1`` so ATR is exactly 1.0 and every level is exact.
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from bot.backtest.costs import Costs
@@ -175,3 +176,101 @@ def test_signal_exit_disabled_uses_trailing_stop_alternative() -> None:
         ),
     )
     assert with_signal.trades.iloc[0]["exit_reason"] == "signal"
+
+
+# ----------------------------------------------------------- step 3 execution
+
+
+def test_costs_maker_taker_and_slippage_models() -> None:
+    costs = Costs(taker_fee_bps=6.0, maker_fee_bps=2.0, slippage_bps=5.0)
+    assert costs.entry_fee_rate(maker=False) == pytest.approx(0.0006)
+    assert costs.entry_fee_rate(maker=True) == pytest.approx(0.0002)
+    assert costs.slippage_rate_at(price=100.0) == pytest.approx(0.0005)
+
+    atr_costs = Costs(
+        slippage_model="atr", slippage_atr_frac=0.5, taker_fee_bps=0.0, maker_fee_bps=0.0
+    )
+    assert atr_costs.slippage_rate_at(price=100.0, atr=2.0) == pytest.approx(0.01)
+    range_costs = Costs(
+        slippage_model="range", slippage_range_frac=0.25, taker_fee_bps=0.0, maker_fee_bps=0.0
+    )
+    assert range_costs.slippage_rate_at(price=100.0, high=102.0, low=100.0) == pytest.approx(
+        0.005
+    )
+    with pytest.raises(ValueError):
+        Costs(slippage_model="unknown")
+    with pytest.raises(ValueError):
+        Costs(slippage_atr_frac=-0.1)
+
+
+def test_limit_entry_fills_only_through_limit_and_uses_maker_fee() -> None:
+    n = 12
+    lows = [99.5] * n
+    lows[1] = 98.0  # trades through the 99.0 buy limit on the first active bar
+    frame = atr_bars([100.0] * n, lows=lows)
+    position = Signals(
+        pd.Series([LONG] * n, dtype="int8"),
+        limit_price=pd.Series([99.0] * n, dtype="float64"),
+    )
+    costs = Costs(
+        taker_fee_bps=10.0,
+        maker_fee_bps=1.0,
+        slippage_bps=0.0,
+        funding_enabled=False,
+    )
+    risk = RiskParams(
+        atr_n=1,
+        stop_atr=2.0,
+        take_profit_atr=0.0,
+        max_holding_bars=100,
+        limit_entry=True,
+        limit_timeout_bars=3,
+    )
+    result = _run(frame, position, risk=risk, costs=costs)
+    assert result.limit_orders_placed == 1
+    assert result.limit_orders_filled == 1
+    trade = result.trades.iloc[0]
+    assert trade["entry_ts"] == frame["ts"].iloc[1]
+    assert float(trade["entry_price"]) == pytest.approx(99.0)
+    # Maker fee on entry (1bp) + taker fee on exit (10bp), stop distance 2.
+    expected_fees_r = (99.0 * 0.0001 + 100.0 * 0.001) / 2.0
+    assert float(trade["fees_r"]) == pytest.approx(expected_fees_r)
+
+
+def test_limit_entry_times_out_and_does_not_rearm_until_signal_resets() -> None:
+    n = 12
+    frame = atr_bars([100.0] * n)  # lows 99.5 never trade through the 99.0 limit
+    position = Signals(
+        pd.Series([LONG] * n, dtype="int8"),
+        limit_price=pd.Series([99.0] * n, dtype="float64"),
+    )
+    risk = RiskParams(
+        atr_n=1,
+        stop_atr=2.0,
+        take_profit_atr=0.0,
+        max_holding_bars=100,
+        limit_entry=True,
+        limit_timeout_bars=2,
+    )
+    result = _run(frame, position, risk=risk)
+    assert result.trades.empty
+    assert result.limit_orders_placed == 1
+    assert result.limit_orders_expired == 1
+
+
+def test_volatility_slippage_scales_with_atr() -> None:
+    frame = atr_bars([100.0] * 10, range_width=2.0)
+    costs = Costs(
+        taker_fee_bps=0.0,
+        maker_fee_bps=0.0,
+        slippage_bps=0.0,
+        funding_enabled=False,
+        slippage_model="atr",
+        slippage_atr_frac=0.5,
+    )
+    risk = RiskParams(atr_n=1, stop_atr=10.0, take_profit_atr=0.0, max_holding_bars=100)
+    result = _run(frame, _hold(10, LONG), risk=risk, costs=costs)
+    trade = result.trades.iloc[0]
+    # ATR=2 on price 100 -> 0.5*2/100 = 1% adverse slippage on entry.
+    assert float(trade["entry_price"]) == pytest.approx(101.0)
+    assert float(trade["slippage_r"]) > 0

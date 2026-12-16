@@ -21,6 +21,23 @@ class Costs:
     use_maker_fee: bool = False
     slippage_bps: float = 5.0
     funding_enabled: bool = True
+    # "fixed" is the historic constant slippage. "atr" scales with the prior
+    # bar's ATR/price and "range" with the prior bar's high-low range/price.
+    slippage_model: str = "fixed"
+    slippage_atr_frac: float = 0.0
+    slippage_range_frac: float = 0.0
+
+    def __post_init__(self) -> None:
+        if self.slippage_model not in {"fixed", "atr", "range"}:
+            raise ValueError(
+                f"slippage_model must be 'fixed', 'atr' or 'range', got {self.slippage_model!r}"
+            )
+        for name, value in (
+            ("slippage_atr_frac", self.slippage_atr_frac),
+            ("slippage_range_frac", self.slippage_range_frac),
+        ):
+            if not np.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and non-negative")
 
     @property
     def fee_rate(self) -> float:
@@ -31,6 +48,20 @@ class Costs:
     def slippage_rate(self) -> float:
         return self.slippage_bps / 10_000.0
 
+    def fee_rate_for(self, *, maker: bool = False) -> float:
+        """Per-leg fee rate; ``maker=True`` uses the maker schedule unless the
+        global ``use_maker_fee`` override already selects maker fees."""
+        bps = self.maker_fee_bps if (maker or self.use_maker_fee) else self.taker_fee_bps
+        return bps / 10_000.0
+
+    def entry_fee_rate(self, *, maker: bool = False) -> float:
+        """Fee rate paid on the entry leg."""
+        return self.fee_rate_for(maker=maker)
+
+    def exit_fee_rate(self, *, maker: bool = False) -> float:
+        """Fee rate paid on the exit leg."""
+        return self.fee_rate_for(maker=maker)
+
     def entry_cost_rate(self) -> float:
         """Fee plus slippage paid to open a position, as a fraction of notional."""
         return self.fee_rate + self.slippage_rate
@@ -40,6 +71,49 @@ class Costs:
 
     def round_trip_cost_rate(self) -> float:
         return self.entry_cost_rate() + self.exit_cost_rate()
+
+    def slippage_rate_at(
+        self,
+        *,
+        price: float,
+        atr: float | None = None,
+        high: float | None = None,
+        low: float | None = None,
+    ) -> float:
+        """Adverse slippage rate for a bar, from data known before that bar."""
+        if self.slippage_model == "fixed":
+            return self.slippage_rate
+        if price is None or not np.isfinite(price) or price <= 0:
+            return self.slippage_rate
+        if self.slippage_model == "atr":
+            if atr is None or not np.isfinite(atr) or atr <= 0:
+                return 0.0
+            return max(0.0, self.slippage_atr_frac * float(atr) / float(price))
+        if high is None or low is None or not np.isfinite(high) or not np.isfinite(low):
+            return 0.0
+        return max(0.0, self.slippage_range_frac * max(0.0, float(high) - float(low)) / float(price))
+
+    def round_trip_cost_rate_at(
+        self,
+        *,
+        price: float,
+        atr: float | None = None,
+        high: float | None = None,
+        low: float | None = None,
+        maker_entry: bool = False,
+    ) -> float:
+        """Estimated round-trip cost as a fraction of notional for a fill."""
+        if not maker_entry and self.slippage_model == "fixed":
+            return self.round_trip_cost_rate()
+        entry_fee = self.fee_rate_for(maker=maker_entry)
+        exit_fee = self.fee_rate_for(maker=False)
+        entry_slip = (
+            0.0
+            if maker_entry
+            else self.slippage_rate_at(price=price, atr=atr, high=high, low=low)
+        )
+        exit_slip = self.slippage_rate_at(price=price, atr=atr, high=high, low=low)
+        return entry_fee + exit_fee + entry_slip + exit_slip
 
 
 def apply_slippage(price: float, side: int, *, opening: bool, slippage_rate: float) -> float:

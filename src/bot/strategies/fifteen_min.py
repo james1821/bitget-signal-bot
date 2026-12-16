@@ -276,4 +276,5 @@ class FifteenMinTrade(Strategy):
         return Signals(
             pd.Series(position, index=df.index, dtype="int8"),
             stop_atr=pd.Series(stop_mult, index=df.index, dtype="float64"),
+            limit_price=pd.Series(ind.ema_mid.to_numpy(), index=df.index, dtype="float64"),
         )

@@ -55,6 +55,9 @@ class BacktestResult:
     notes: list[str] = field(default_factory=list)
     cost_gate_skips: int = 0
     min_stop_skips: int = 0
+    limit_orders_placed: int = 0
+    limit_orders_filled: int = 0
+    limit_orders_expired: int = 0
 
     @property
     def is_empty(self) -> bool:
@@ -137,6 +140,11 @@ def run_backtest(
         if signals.take_profit_atr is not None
         else None
     )
+    limit_prices = (
+        signals.limit_price.reset_index(drop=True).to_numpy(dtype="float64")
+        if signals.limit_price is not None
+        else None
+    )
 
     trades: list[dict[str, float | int | bool | str]] = []
     equity_curve = np.full(n, np.nan, dtype="float64")
@@ -161,12 +169,70 @@ def run_backtest(
     current_day: int | None = None
     cost_gate_skips = 0
     min_stop_skips = 0
+    limit_orders_placed = 0
+    limit_orders_filled = 0
+    limit_orders_expired = 0
+    entry_fee_rate_used = costs.fee_rate
+    exit_fee_rate_used = costs.fee_rate
+    pending_side = FLAT
+    pending_limit = 0.0
+    pending_expire = 0
+    pending_stop_mult = 0.0
+    pending_tp_mult = 0.0
+    pending_atr = 0.0
+    limit_blocked_side = FLAT
 
     entry_cost = costs.entry_cost_rate()
     exit_cost = costs.exit_cost_rate()
     # Conservative mark-to-market haircut: assumes both legs' costs are owed from
     # the moment the position is opened.
     mtm_cost = entry_cost + exit_cost
+
+    def bar_slippage_rate(j: int, price: float) -> float:
+        if costs.slippage_model == "fixed":
+            return costs.slippage_rate
+        prev = j - 1 if j > 0 else j
+        atr_prev = float(atr_values[prev]) if np.isfinite(atr_values[prev]) else None
+        return costs.slippage_rate_at(
+            price=price,
+            atr=atr_prev,
+            high=float(highs[prev]),
+            low=float(lows[prev]),
+        )
+
+    def entry_gate_ok(
+        j: int,
+        ref_price: float,
+        stop_distance: float,
+        atr_prev: float,
+        maker_entry: bool,
+    ) -> bool:
+        nonlocal cost_gate_skips, min_stop_skips
+        prev = j - 1 if j > 0 else j
+        atr_ref = float(atr_values[prev]) if np.isfinite(atr_values[prev]) else None
+        rt_rate = costs.round_trip_cost_rate_at(
+            price=ref_price,
+            atr=atr_ref,
+            high=float(highs[prev]),
+            low=float(lows[prev]),
+            maker_entry=maker_entry,
+        )
+        edge_ok = True
+        if risk.min_risk_cost_multiple > 0:
+            edge_ok = stop_distance >= risk.min_risk_cost_multiple * ref_price * rt_rate
+        if edge_ok and risk.max_cost_r > 0:
+            if ref_price * rt_rate / stop_distance > risk.max_cost_r:
+                cost_gate_skips += 1
+                return False
+        if edge_ok and risk.min_stop_pct > 0:
+            if stop_distance < risk.min_stop_pct * ref_price:
+                min_stop_skips += 1
+                return False
+        if edge_ok and risk.min_stop_atr > 0:
+            if stop_distance < risk.min_stop_atr * atr_prev:
+                min_stop_skips += 1
+                return False
+        return edge_ok
 
     def close_position(
         j: int,
@@ -181,7 +247,10 @@ def run_backtest(
         nonlocal last_exit_index, day_realized_r, current_day
         side = pos
         gross_per_unit = side * (price - entry_price)
-        fees_per_unit = (entry_price + price) * costs.fee_rate
+        if entry_fee_rate_used == exit_fee_rate_used:
+            fees_per_unit = (entry_price + price) * exit_fee_rate_used
+        else:
+            fees_per_unit = entry_price * entry_fee_rate_used + price * exit_fee_rate_used
         net_per_unit = gross_per_unit - fees_per_unit + funding_accrued
         risk_per_unit = abs(entry_price - stop_price)
         if risk_per_unit < EPS:
@@ -252,88 +321,159 @@ def run_backtest(
         ):
             raw_open = float(opens[j])
             price = apply_slippage(
-                raw_open, pos, opening=False, slippage_rate=costs.slippage_rate
+                raw_open,
+                pos,
+                opening=False,
+                slippage_rate=bar_slippage_rate(j, raw_open),
             )
             close_position(j, price, "signal", raw_price=raw_open)
-        if pos == FLAT and wanted != FLAT and not (risk.long_only and wanted < 0):
-            atr_prev = atr_values[j - 1]
-            cooldown_ok = last_exit_index is None or (j - last_exit_index) >= risk.cooldown_bars
-            # Degenerate-market guard: a (near-)zero ATR cannot produce an
-            # honest stop distance, so no position is opened. This refuses
-            # flat/zero-range bars whose ATR has decayed below float noise
-            # (observed on early BTC 4H bars), where dividing by a ~1e-4
-            # risk_per_unit would manufacture absurd R-multiples.
-            sane_atr = np.isfinite(atr_prev) and atr_prev > opens[j] * 1e-4
-            daily_ok = (
-                risk.max_daily_loss_r <= 0 or day_realized_r > -risk.max_daily_loss_r
-            )
-            if sane_atr and cooldown_ok and daily_ok:
-                # Per-bar overrides are indexed at the signal bar (j-1), so the
-                # levels for this fill depend only on data known before it.
-                stop_mult = risk.stop_atr
-                tp_mult = risk.take_profit_atr
-                if (
-                    stop_overrides is not None
-                    and np.isfinite(stop_overrides[j - 1])
-                    and stop_overrides[j - 1] > 0
-                ):
-                    stop_mult = float(stop_overrides[j - 1])
-                if (
-                    tp_overrides is not None
-                    and np.isfinite(tp_overrides[j - 1])
-                    and tp_overrides[j - 1] > 0
-                ):
-                    tp_mult = float(tp_overrides[j - 1])
-                stop_distance = stop_mult * atr_prev
-                # Minimum-edge filter: a stop distance worth less than its own
-                # round-trip cost can only lose money, so refuse the entry.
-                edge_ok = True
-                if risk.min_risk_cost_multiple > 0:
-                    edge_ok = stop_distance >= (
-                        risk.min_risk_cost_multiple * opens[j] * costs.round_trip_cost_rate()
+
+        if pos != FLAT:
+            pending_side = FLAT
+        else:
+            # Cancel a pending limit order if the signal that placed it is gone.
+            if pending_side != FLAT and (
+                wanted == FLAT or (wanted > 0) != (pending_side > 0)
+            ):
+                pending_side = FLAT
+            if limit_blocked_side != FLAT and (
+                wanted == FLAT or (wanted > 0) != (limit_blocked_side > 0)
+            ):
+                limit_blocked_side = FLAT
+            # Expire stale pending orders before testing this bar.
+            if pending_side != FLAT and j >= pending_expire:
+                limit_blocked_side = pending_side
+                pending_side = FLAT
+                limit_orders_expired += 1
+
+            if (
+                pending_side == FLAT
+                and limit_blocked_side == FLAT
+                and wanted != FLAT
+                and not (risk.long_only and wanted < 0)
+            ):
+                atr_prev = atr_values[j - 1]
+                cooldown_ok = (
+                    last_exit_index is None or (j - last_exit_index) >= risk.cooldown_bars
+                )
+                # Degenerate-market guard: a (near-)zero ATR cannot produce an
+                # honest stop distance, so no position is opened. This refuses
+                # flat/zero-range bars whose ATR has decayed below float noise
+                # (observed on early BTC 4H bars), where dividing by a ~1e-4
+                # risk_per_unit would manufacture absurd R-multiples.
+                sane_atr = np.isfinite(atr_prev) and atr_prev > opens[j] * 1e-4
+                daily_ok = (
+                    risk.max_daily_loss_r <= 0 or day_realized_r > -risk.max_daily_loss_r
+                )
+                if sane_atr and cooldown_ok and daily_ok:
+                    # Per-bar overrides are indexed at the signal bar (j-1), so
+                    # the levels for this fill depend only on data known before it.
+                    stop_mult = risk.stop_atr
+                    tp_mult = risk.take_profit_atr
+                    if (
+                        stop_overrides is not None
+                        and np.isfinite(stop_overrides[j - 1])
+                        and stop_overrides[j - 1] > 0
+                    ):
+                        stop_mult = float(stop_overrides[j - 1])
+                    if (
+                        tp_overrides is not None
+                        and np.isfinite(tp_overrides[j - 1])
+                        and tp_overrides[j - 1] > 0
+                    ):
+                        tp_mult = float(tp_overrides[j - 1])
+                    stop_distance = stop_mult * atr_prev
+                    use_limit = (
+                        risk.limit_entry
+                        and limit_prices is not None
+                        and j - 1 < len(limit_prices)
+                        and np.isfinite(limit_prices[j - 1])
+                        and limit_prices[j - 1] > 0
                     )
-                if edge_ok and risk.max_cost_r > 0:
-                    estimated_cost_r = (
-                        opens[j] * costs.round_trip_cost_rate() / stop_distance
-                    )
-                    if estimated_cost_r > risk.max_cost_r:
-                        edge_ok = False
-                        cost_gate_skips += 1
-                if edge_ok and risk.min_stop_pct > 0:
-                    if stop_distance < risk.min_stop_pct * opens[j]:
-                        edge_ok = False
-                        min_stop_skips += 1
-                if edge_ok and risk.min_stop_atr > 0:
-                    if stop_distance < risk.min_stop_atr * atr_prev:
-                        edge_ok = False
-                        min_stop_skips += 1
-                if edge_ok:
-                    pos = LONG if wanted > 0 else -1
-                    raw_open = float(opens[j])
-                    entry_price = apply_slippage(
-                        raw_open, pos, opening=True, slippage_rate=costs.slippage_rate
-                    )
-                    entry_slippage_per_unit = pos * (entry_price - raw_open)
-                    stop_price = entry_price - pos * stop_mult * atr_prev
+                    if use_limit:
+                        ref_price = float(limit_prices[j - 1])
+                        if entry_gate_ok(
+                            j, ref_price, stop_distance, float(atr_prev), True
+                        ):
+                            pending_side = LONG if wanted > 0 else SHORT
+                            pending_limit = ref_price
+                            pending_expire = j + risk.limit_timeout_bars
+                            pending_stop_mult = stop_mult
+                            pending_tp_mult = tp_mult
+                            pending_atr = float(atr_prev)
+                            limit_orders_placed += 1
+                        else:
+                            pos = FLAT
+                    elif entry_gate_ok(
+                        j, float(opens[j]), stop_distance, float(atr_prev), False
+                    ):
+                        pos = LONG if wanted > 0 else SHORT
+                        raw_open = float(opens[j])
+                        entry_price = apply_slippage(
+                            raw_open,
+                            pos,
+                            opening=True,
+                            slippage_rate=bar_slippage_rate(j, raw_open),
+                        )
+                        entry_slippage_per_unit = pos * (entry_price - raw_open)
+                        entry_fee_rate_used = costs.entry_fee_rate(maker=False)
+                        exit_fee_rate_used = costs.exit_fee_rate()
+                        stop_price = entry_price - pos * stop_mult * atr_prev
+                        target_price = (
+                            entry_price + pos * tp_mult * atr_prev
+                            if tp_mult > 0
+                            else float("nan")
+                        )
+                        entry_index = j
+                        entry_capital = equity
+                        funding_accrued = 0.0
+                        atr_at_entry = float(atr_prev)
+                        best_extreme = float(entry_price)
+                        stop_path.clear()
+                        stop_path.append([int(ts[j]), float(stop_price), "initial"])
+                        target_path.clear()
+                        if np.isfinite(target_price):
+                            target_path.append([int(ts[j]), float(target_price)])
+                    else:
+                        pos = FLAT
+                else:
+                    pos = FLAT
+
+            # Try to fill an active limit order on this bar's range.
+            if pos == FLAT and pending_side != FLAT:
+                touched = (
+                    lows[j] <= pending_limit
+                    if pending_side == LONG
+                    else highs[j] >= pending_limit
+                )
+                if touched:
+                    pos = pending_side
+                    if pos == LONG:
+                        raw_fill = min(float(opens[j]), pending_limit)
+                    else:
+                        raw_fill = max(float(opens[j]), pending_limit)
+                    entry_price = raw_fill
+                    entry_slippage_per_unit = 0.0
+                    entry_fee_rate_used = costs.entry_fee_rate(maker=True)
+                    exit_fee_rate_used = costs.exit_fee_rate()
+                    stop_price = entry_price - pos * pending_stop_mult * pending_atr
                     target_price = (
-                        entry_price + pos * tp_mult * atr_prev
-                        if tp_mult > 0
+                        entry_price + pos * pending_tp_mult * pending_atr
+                        if pending_tp_mult > 0
                         else float("nan")
                     )
                     entry_index = j
                     entry_capital = equity
                     funding_accrued = 0.0
-                    atr_at_entry = float(atr_prev)
+                    atr_at_entry = pending_atr
                     best_extreme = float(entry_price)
                     stop_path.clear()
                     stop_path.append([int(ts[j]), float(stop_price), "initial"])
                     target_path.clear()
                     if np.isfinite(target_price):
                         target_path.append([int(ts[j]), float(target_price)])
-                else:
-                    pos = FLAT
-            else:
-                pos = FLAT
+                    limit_orders_filled += 1
+                    pending_side = FLAT
 
         # (2) Intrabar stop/target management. Never on the signal bar itself,
         #     but the entry bar's own range may legitimately hit a level.
@@ -414,7 +554,10 @@ def run_backtest(
             if exit_price is not None:
                 # A gap can only be worse than the level, never better.
                 price = apply_slippage(
-                    exit_price, pos, opening=False, slippage_rate=costs.slippage_rate
+                    exit_price,
+                    pos,
+                    opening=False,
+                    slippage_rate=bar_slippage_rate(j, exit_price),
                 )
                 close_position(
                     j,
@@ -433,7 +576,10 @@ def run_backtest(
         if pos != FLAT and (j - entry_index) >= risk.max_holding_bars:
             raw_close = float(closes[j])
             price = apply_slippage(
-                raw_close, pos, opening=False, slippage_rate=costs.slippage_rate
+                raw_close,
+                pos,
+                opening=False,
+                slippage_rate=bar_slippage_rate(j, raw_close),
             )
             close_position(j, price, "timeout", raw_price=raw_close)
 
@@ -460,7 +606,10 @@ def run_backtest(
     if pos != FLAT:
         raw_close = float(closes[-1])
         price = apply_slippage(
-            raw_close, pos, opening=False, slippage_rate=costs.slippage_rate
+            raw_close,
+            pos,
+            opening=False,
+            slippage_rate=bar_slippage_rate(n - 1, raw_close),
         )
         close_position(n - 1, price, "end_of_data", raw_price=raw_close)
         equity_curve[-1] = equity
@@ -495,4 +644,7 @@ def run_backtest(
         bars=n,
         cost_gate_skips=cost_gate_skips,
         min_stop_skips=min_stop_skips,
+        limit_orders_placed=limit_orders_placed,
+        limit_orders_filled=limit_orders_filled,
+        limit_orders_expired=limit_orders_expired,
     )
