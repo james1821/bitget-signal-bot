@@ -345,3 +345,27 @@ def test_regime_column_is_populated_in_walk_forward() -> None:
     assert not result.trades.empty
     assert (result.trades["regime"].astype(str) != "").all()
     assert set(result.trades["regime"]).issubset({"bull", "bear", "sideways"})
+
+
+# -------------------------------------------------------------- step 5 cooldown
+
+
+@pytest.mark.parametrize("cooldown", [0, 4, 8, 16])
+def test_cooldown_bars_are_enforced_after_every_exit(cooldown: int) -> None:
+    frame = atr_bars([100.0] * 120)
+    risk = RiskParams(
+        atr_n=1,
+        stop_atr=100.0,
+        take_profit_atr=0.0,
+        max_holding_bars=2,
+        cooldown_bars=cooldown,
+    )
+    result = _run(frame, _hold(120, LONG), risk=risk)
+    assert len(result.trades) >= 2
+    exits = result.trades["exit_ts"].to_numpy(dtype="float64")
+    entries = result.trades["entry_ts"].to_numpy(dtype="float64")
+    for exit_ts, entry_ts in zip(exits[:-1], entries[1:], strict=True):
+        gap_bars = (entry_ts - exit_ts) / DAY_MS
+        assert gap_bars >= cooldown
+        if cooldown == 0:
+            assert gap_bars >= 1
