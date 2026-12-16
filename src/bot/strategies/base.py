@@ -143,6 +143,12 @@ class RiskParams:
     leverage: float = 0.0
     risk_per_trade: float = 0.01
     maint_margin_pct: float = 0.004
+    # Dynamic S/R exits: when a strategy supplies per-bar dynamic stop/target
+    # series, the stop ratchets to the dynamic stop once the favourable
+    # excursion reaches this many R of the initial risk. 0 disables the ratchet.
+    dynamic_trail_after_r: float = 0.0
+    # Target exits pay the maker fee and no slippage (resting take-profit order).
+    target_maker_exit: bool = False
 
     def __post_init__(self) -> None:
         if self.stop_atr <= 0 or self.take_profit_atr < 0:
@@ -168,6 +174,7 @@ class RiskParams:
             ("leverage", self.leverage),
             ("risk_per_trade", self.risk_per_trade),
             ("maint_margin_pct", self.maint_margin_pct),
+            ("dynamic_trail_after_r", self.dynamic_trail_after_r),
         ):
             if not math.isfinite(value):
                 raise ValueError(f"{name} must be finite, got {value!r}")
@@ -190,6 +197,7 @@ class RiskParams:
             ("leverage", self.leverage),
             ("risk_per_trade", self.risk_per_trade),
             ("maint_margin_pct", self.maint_margin_pct),
+            ("dynamic_trail_after_r", self.dynamic_trail_after_r),
         ):
             if value < 0:
                 raise ValueError(f"{name} must be non-negative")
@@ -302,6 +310,14 @@ class Signals:
     level_strength: pd.Series | None = None
     level_type: pd.Series | None = None
     setup_type: pd.Series | None = None
+    # Per-bar dynamic exit levels computed at each bar's close and applied from
+    # the following bar. NaN means "no candidate" (for targets: no target).
+    dynamic_stop_long: pd.Series | None = None
+    dynamic_stop_short: pd.Series | None = None
+    dynamic_target_long: pd.Series | None = None
+    dynamic_target_short: pd.Series | None = None
+    # Optional per-bar regime label, used when the frame has no "regime" column.
+    regime: pd.Series | None = None
 
     def __post_init__(self) -> None:
         valid = self.position.dropna().unique()
@@ -322,6 +338,10 @@ class Signals:
             ("target_price", self.target_price),
             ("level_price", self.level_price),
             ("level_strength", self.level_strength),
+            ("dynamic_stop_long", self.dynamic_stop_long),
+            ("dynamic_stop_short", self.dynamic_stop_short),
+            ("dynamic_target_long", self.dynamic_target_long),
+            ("dynamic_target_short", self.dynamic_target_short),
         ):
             if series is None:
                 continue
@@ -330,6 +350,8 @@ class Signals:
             present = series.dropna()
             if bool((present <= 0).any()):
                 raise ValueError(f"{label} overrides must be positive where given")
+        if self.regime is not None and len(self.regime) != n:
+            raise ValueError(f"regime length {len(self.regime)} != position length {n}")
 
     @property
     def long_entries(self) -> pd.Series:
@@ -492,6 +514,10 @@ class Candidate:
             base += f"|stopslip={self.risk.stop_slippage_mult:g}"
         if self.risk.leverage > 0:
             base += f"|lev={self.risk.leverage:g}"
+        if self.risk.dynamic_trail_after_r > 0:
+            base += f"|dyntrail={self.risk.dynamic_trail_after_r:g}"
+        if self.risk.target_maker_exit:
+            base += "|tgtmaker"
         return base
 
 

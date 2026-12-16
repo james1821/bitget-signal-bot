@@ -223,6 +223,8 @@ def handle(payload: dict[str, Any], *, data_root: Path) -> dict[str, Any]:
         max_daily_loss_r=req["max_daily_loss_r"],
     )
     base_risk = strategy_cls.default_risk() if strategy_cls is not None else None
+    if base_risk is not None and hasattr(strategy_cls, "risk_for_params"):
+        base_risk = strategy_cls.risk_for_params(req["params"])
     # Preserve strategy-specific execution rules (e.g. sr_perp's limit entries,
     # cost gate, wide stop floor and disabled signal exits) while letting the
     # tester form override the fields it exposes.
@@ -234,13 +236,18 @@ def handle(payload: dict[str, Any], *, data_root: Path) -> dict[str, Any]:
     # Funding is charged only on perpetual data, matching the rest of the project.
     # sr_perp's limit entries pay the Bitget maker fee (2 bps) while exits pay
     # the taker fee from the form; other strategies keep the historical model.
-    maker_bps = 2.0 if req["strategy"] == "sr_perp" else req["fee_bps"]
-    costs = Costs(
-        taker_fee_bps=req["fee_bps"],
-        maker_fee_bps=maker_bps,
-        slippage_bps=req["slippage_bps"],
-        funding_enabled=req["market"] != "SPOT",
-    )
+    if req["strategy"] == "Claudes_SupandRes":
+        costs = strategy_cls.costs_from_params(
+            req["params"], funding_enabled=req["market"] != "SPOT"
+        )
+    else:
+        maker_bps = 2.0 if req["strategy"] == "sr_perp" else req["fee_bps"]
+        costs = Costs(
+            taker_fee_bps=req["fee_bps"],
+            maker_fee_bps=maker_bps,
+            slippage_bps=req["slippage_bps"],
+            funding_enabled=req["market"] != "SPOT",
+        )
 
     try:
         report = run_report(

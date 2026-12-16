@@ -293,8 +293,22 @@ def run_report(
         from bot.validation.sr_research import build_feature_frame
 
         frame = build_feature_frame(frame, SRConfig())
-    resolved_risk = risk or instance.default_risk() or RiskParams()
+    if getattr(instance, "name", "") == "Claudes_SupandRes":
+        if timeframe != "15m":
+            raise ValueError(
+                "Claudes_SupandRes uses 15m execution bars; select the 15m timeframe"
+            )
+    if risk is not None:
+        resolved_risk = risk
+    elif hasattr(instance, "risk_for_params"):
+        resolved_risk = instance.risk_for_params(instance.params)
+    else:
+        resolved_risk = instance.default_risk() or RiskParams()
     candidate = Candidate(instance, resolved_risk)
+    if costs is None and hasattr(instance, "costs_from_params"):
+        costs = instance.costs_from_params(
+            instance.params, funding_enabled=market != "SPOT"
+        )
 
     started = time.perf_counter()
 

@@ -200,10 +200,35 @@ def run_backtest(
         if signals.setup_type is not None
         else None
     )
+    dyn_stop_long = (
+        signals.dynamic_stop_long.reset_index(drop=True).to_numpy(dtype="float64")
+        if signals.dynamic_stop_long is not None
+        else None
+    )
+    dyn_stop_short = (
+        signals.dynamic_stop_short.reset_index(drop=True).to_numpy(dtype="float64")
+        if signals.dynamic_stop_short is not None
+        else None
+    )
+    dyn_target_long = (
+        signals.dynamic_target_long.reset_index(drop=True).to_numpy(dtype="float64")
+        if signals.dynamic_target_long is not None
+        else None
+    )
+    dyn_target_short = (
+        signals.dynamic_target_short.reset_index(drop=True).to_numpy(dtype="float64")
+        if signals.dynamic_target_short is not None
+        else None
+    )
+    regime_signals = (
+        signals.regime.reset_index(drop=True).to_numpy(dtype=object)
+        if signals.regime is not None
+        else None
+    )
     regime_column = (
         frame["regime"].astype(object).to_numpy()
         if "regime" in frame.columns
-        else None
+        else regime_signals
     )
 
     def _num(arr, idx: int) -> float:
@@ -233,6 +258,8 @@ def run_backtest(
     equity = 1.0
     pos = FLAT
     entry_price = stop_price = target_price = 0.0
+    initial_target_price = float("nan")
+    dynamic_stop_level = 0.0
     entry_index = 0
     entry_capital = 1.0
     funding_weighted_per_unit = 0.0
@@ -360,7 +387,12 @@ def run_backtest(
         side = pos
         rem = remaining_fraction
         gross_final = side * (price - entry_price)
-        fees_final = entry_price * entry_fee_rate_used + price * exit_fee_rate_used
+        exit_rate = (
+            costs.fee_rate_for(maker=True)
+            if (risk.target_maker_exit and reason == "target")
+            else exit_fee_rate_used
+        )
+        fees_final = entry_price * entry_fee_rate_used + price * exit_rate
         exit_slippage_final = (
             side * (raw_price - price) if raw_price is not None else 0.0
         )
@@ -381,7 +413,11 @@ def run_backtest(
                 "entry_price": float(entry_price),
                 "exit_price": float(price),
                 "stop_price": float(stop_price),
-                "target_price": float(target_price),
+                "target_price": float(
+                    initial_target_price
+                    if np.isfinite(initial_target_price)
+                    else target_price
+                ),
                 "risk_per_unit": float(risk_per_unit),
                 "bars_held": float(j - entry_index),
                 "exit_reason": reason,
@@ -680,6 +716,8 @@ def run_backtest(
                                 or (pos == SHORT and target_price >= entry_price)
                             ):
                                 target_price = float("nan")
+                            initial_target_price = float(target_price)
+                            dynamic_stop_level = float(stop_price)
                             entry_index = j
                             entry_capital = equity
                             funding_weighted_per_unit = 0.0
@@ -753,6 +791,8 @@ def run_backtest(
                         or (pos == SHORT and target_price >= entry_price)
                     ):
                         target_price = float("nan")
+                    initial_target_price = float(target_price)
+                    dynamic_stop_level = float(stop_price)
                     entry_index = j
                     entry_capital = equity
                     funding_weighted_per_unit = 0.0
@@ -814,13 +854,66 @@ def run_backtest(
                 if be_better:
                     eff_stop = float(entry_price)
                     stop_reason = "trail"
+            # Dynamic S/R target re-targeting: levels computed at the previous
+            # bar's close (index j-1) and applied from this bar onwards. The
+            # entry bar keeps the target from the signal plan.
+            if j > entry_index:
+                dyn_t = dyn_target_long if pos == LONG else dyn_target_short
+                if dyn_t is not None:
+                    cand_target = _num(dyn_t, j - 1)
+                    target_price = (
+                        float(cand_target)
+                        if np.isfinite(cand_target) and cand_target > 0
+                        else float("nan")
+                    )
+            # Dynamic S/R ratchet trailing: once the favourable excursion
+            # through bar j-1 reaches dynamic_trail_after_r * initial risk,
+            # tighten the stop to the per-bar zone-based candidate. The stop
+            # only ever moves in the position's favour.
+            if risk.dynamic_trail_after_r > 0 and j > entry_index:
+                dyn_s = dyn_stop_long if pos == LONG else dyn_stop_short
+                if dyn_s is not None:
+                    initial_risk = abs(entry_price - stop_price)
+                    excursion = (
+                        best_extreme - entry_price
+                        if pos == LONG
+                        else entry_price - best_extreme
+                    )
+                    if (
+                        initial_risk > EPS
+                        and excursion >= risk.dynamic_trail_after_r * initial_risk
+                    ):
+                        cand_stop = _num(dyn_s, j - 1)
+                        prev_close = float(closes[j - 1])
+                        if np.isfinite(cand_stop) and cand_stop > 0:
+                            if (
+                                pos == LONG
+                                and cand_stop > dynamic_stop_level
+                                and cand_stop < prev_close
+                            ):
+                                dynamic_stop_level = float(cand_stop)
+                            elif (
+                                pos == SHORT
+                                and cand_stop < dynamic_stop_level
+                                and cand_stop > prev_close
+                            ):
+                                dynamic_stop_level = float(cand_stop)
+                    if pos == LONG and dynamic_stop_level > eff_stop:
+                        eff_stop = float(dynamic_stop_level)
+                        stop_reason = "trail"
+                    elif pos == SHORT and dynamic_stop_level < eff_stop:
+                        eff_stop = float(dynamic_stop_level)
+                        stop_reason = "trail"
             # Persist the exact levels used on this bar. The initial stop/target
-            # remain stop_price/target_price; these paths are diagnostics for
-            # the trade viewer and never feed back into execution.
-            if abs(float(stop_path[-1][1]) - eff_stop) > EPS:
+            # remain stop_price/initial_target_price; these paths are
+            # diagnostics for the trade viewer and never feed back into
+            # execution.
+            if not stop_path or abs(float(stop_path[-1][1]) - eff_stop) > EPS:
                 stop_path.append([int(ts[j]), float(eff_stop), stop_reason])
             has_target = bool(np.isfinite(target_price))
-            if has_target and abs(float(target_path[-1][1]) - target_price) > EPS:
+            if has_target and (
+                not target_path or abs(float(target_path[-1][1]) - target_price) > EPS
+            ):
                 target_path.append([int(ts[j]), float(target_price)])
             both_levels = False
             gap_exit = False
@@ -898,6 +991,8 @@ def run_backtest(
                 slip_rate = bar_slippage_rate(j, exit_price)
                 if reason in {"stop", "trail", "partial_be"}:
                     slip_rate = slip_rate * risk.stop_slippage_mult
+                if reason == "target" and risk.target_maker_exit:
+                    slip_rate = 0.0
                 price = apply_slippage(
                     exit_price,
                     pos,

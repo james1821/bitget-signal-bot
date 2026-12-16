@@ -10,6 +10,7 @@ from collections.abc import Iterable
 
 from bot.strategies.base import Candidate, RiskParams, Strategy, build_candidates
 from bot.strategies.bollinger import BollingerReversion
+from bot.strategies.claudes_supandres import ClaudesSupandRes
 from bot.strategies.combined import PRESETS, CombinedStrategy, build_preset, preset_labels
 from bot.strategies.donchian_breakout import DonchianBreakout
 from bot.strategies.ema_cross import EmaCross
@@ -41,6 +42,7 @@ STRATEGIES: dict[str, type[Strategy]] = {
     RegimeTrend.name: RegimeTrend,
     FifteenMinTrade.name: FifteenMinTrade,
     SRPerpStrategy.name: SRPerpStrategy,
+    ClaudesSupandRes.name: ClaudesSupandRes,
 }
 STRATEGIES.update({cls.name: cls for cls in LUX_STRATEGIES})
 

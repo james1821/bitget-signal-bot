@@ -81,6 +81,10 @@ def warmup_bars(candidate: Candidate) -> int:
                 needed,
                 int(candidate.risk.htf_ema_bars) + int(candidate.risk.htf_slope_bars),
             )
+    if candidate.strategy.name == "Claudes_SupandRes":
+        # 1h EMA50/200 bias (~800 15m bars), 1W calendar levels and pivot
+        # confirmation windows need enough lead-in before the selected period.
+        needed = max(needed, 1500)
     return int(needed) + 5
 
 
