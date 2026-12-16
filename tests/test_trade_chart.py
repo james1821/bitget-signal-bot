@@ -428,6 +428,162 @@ def test_report_source_chart_and_normalized_sizing(tester_env) -> None:
     assert payload["trade"]["stop_path"]
 
 
+# ------------------------------------------------- continuous trade timeline
+
+
+def _write_timeline_report(reports: Path, frame: pd.DataFrame) -> None:
+    report = run_report(
+        frame,
+        market="SPOT",
+        symbol="BTCUSDT",
+        timeframe="1D",
+        strategy="ema_cross",
+        params={"fast": 8, "slow": 21},
+        equity=1000.0,
+        risk_pct=0.01,
+    )
+    csv = report.chart_trades.copy()
+    csv["strategy"] = "ema_cross"
+    csv["params"] = '{"fast": 8, "slow": 21}'
+    csv.to_csv(reports / "SPOT_BTCUSDT_1D_trades.csv", index=False)
+
+
+def test_timeline_covers_every_trade_on_one_candle_series(tester_env) -> None:
+    data_root, reports = tester_env
+    frame = _frame()
+    _write_timeline_report(reports, frame)
+
+    out = tester.trade_timeline(
+        {"report": "SPOT_BTCUSDT_1D"},
+        data_root=data_root,
+        reports_dir=reports,
+    )
+    assert out["source"] == "report"
+    assert out["symbol"] == "BTCUSDT"
+    assert out["trade_count"] > 1
+    assert out["trade_count"] == len(out["trades"])
+    assert out["wins"] + out["losses"] == out["trade_count"]
+
+    candles = out["candles"]
+    assert len(candles) == out["bar_count"]
+    # One continuous series: strictly increasing timestamps, no gaps introduced
+    # by aggregating across trades.
+    stamps = [c["ts"] for c in candles]
+    assert stamps == sorted(stamps)
+    assert len(set(stamps)) == len(stamps)
+
+    last = len(candles) - 1
+    for trade in out["trades"]:
+        assert 0 <= trade["entry_index"] <= last
+        assert trade["entry_index"] <= trade["exit_index"] <= last
+    # Entries are ordered by time, so the chart reads left to right.
+    entries = [t["entry_index"] for t in out["trades"]]
+    assert entries == sorted(entries)
+    # The first trade starts at the first bar and the last exit is at the end.
+    assert out["trades"][0]["entry_index"] == 0
+    assert out["trades"][-1]["exit_index"] == last
+
+
+def test_timeline_downsampling_keeps_true_highs_and_lows(tester_env) -> None:
+    data_root, reports = tester_env
+    frame = _frame(n=800)
+    _write_timeline_report(reports, frame)
+
+    full = tester.trade_timeline(
+        {"report": "SPOT_BTCUSDT_1D", "target_bars": 3000},
+        data_root=data_root,
+        reports_dir=reports,
+    )
+    coarse = tester.trade_timeline(
+        {"report": "SPOT_BTCUSDT_1D", "target_bars": 60},
+        data_root=data_root,
+        reports_dir=reports,
+    )
+    assert coarse["downsampled"] is True
+    # Bucket size is rounded up, so the series lands at or just under the target.
+    assert 55 <= coarse["bar_count"] <= 60
+    assert coarse["bar_count"] < full["bar_count"]
+    # Aggregation must not invent or drop extremes: the overall envelope of the
+    # coarse series equals the envelope of the exact series.
+    assert max(c["high"] for c in coarse["candles"]) == pytest.approx(
+        max(c["high"] for c in full["candles"])
+    )
+    assert min(c["low"] for c in coarse["candles"]) == pytest.approx(
+        min(c["low"] for c in full["candles"])
+    )
+    # The same trades remain marked, still in range.
+    assert coarse["trade_count"] == full["trade_count"]
+    last = coarse["bar_count"] - 1
+    for trade in coarse["trades"]:
+        assert 0 <= trade["entry_index"] <= last
+        assert trade["entry_index"] <= trade["exit_index"] <= last
+
+
+def test_timeline_rejects_bad_requests(tester_env) -> None:
+    data_root, reports = tester_env
+    _write_timeline_report(reports, _frame())
+    for payload, match in (
+        ({"report": "../secret"}, "simple report stem"),
+        ({"report": "nope"}, "trade report not found"),
+        ({"report": "SPOT_BTCUSDT_1D", "target_bars": 5}, "between"),
+        ({"report": "SPOT_BTCUSDT_1D", "strategy": "not_a_strategy"}, "no trades for strategy"),
+    ):
+        with pytest.raises(tester.RequestError, match=match):
+            tester.trade_timeline(payload, data_root=data_root, reports_dir=reports)
+
+
+def test_timeline_route_is_post_only_and_served(tester_env) -> None:
+    data_root, reports = tester_env
+    _write_timeline_report(reports, _frame())
+    assert "/api/trade-timeline" in ROUTES
+
+    srv = serve(
+        state_factory=lambda: {"generated_at": "test", "counts": {}, "trade_history": []},
+        reports_dir=reports,
+        data_root=data_root,
+        host="127.0.0.1",
+        port=0,
+    )
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = srv.server_address[1]
+        conn = HTTPConnection("127.0.0.1", port, timeout=30)
+        try:
+            conn.request(
+                "POST",
+                "/api/trade-timeline",
+                body=json.dumps({"report": "SPOT_BTCUSDT_1D"}).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+            resp = conn.getresponse()
+            body = json.loads(resp.read())
+            assert resp.status == 200, body
+            assert body["candles"]
+            assert body["trades"]
+            assert body["symbol"] == "BTCUSDT"
+        finally:
+            conn.close()
+
+        conn = HTTPConnection("127.0.0.1", port, timeout=30)
+        try:
+            conn.request(
+                "POST",
+                "/api/trade-timeline",
+                body=json.dumps({"report": "../escape"}).encode(),
+                headers={"Content-Type": "application/json"},
+            )
+            resp = conn.getresponse()
+            assert resp.status == 400
+            assert "simple report stem" in json.loads(resp.read())["error"]
+        finally:
+            conn.close()
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        thread.join(timeout=5)
+
+
 @pytest.mark.parametrize(
     ("payload", "match"),
     [
@@ -574,6 +730,12 @@ def test_template_exposes_trade_viewer_controls_and_functions() -> None:
         "tb-outcome",
         "tb-exit",
         "tb-sort",
+        "trade-timeline",
+        "tl-report",
+        "tl-chart",
+        "tl-bars",
+        "tl-status",
+        "tl-download",
     ):
         assert marker in page, marker
     match = re.search(r"<script>\n(.*?)</script>", source, re.S)
@@ -591,9 +753,18 @@ def test_template_exposes_trade_viewer_controls_and_functions() -> None:
         "tradeDetailsHtml",
         "wireModalControls",
         "fmtPrice",
+        "timelineSvg",
+        "renderTimeline",
+        "loadTimeline",
+        "downloadTimelineCsv",
+        "setTimelineStatus",
     ):
         assert f"function {function}(" in js, function
     assert "renderTradeBrowser();" in js
     assert "wireModalControls();" in js
     assert "/api/trade-chart" in js
+    assert "/api/trade-timeline" in js
+    # The download button must go through the existing read-only report route,
+    # not invent a new path for serving files.
+    assert 'report + "_trades.csv"' in js
     assert "trade_index" in js

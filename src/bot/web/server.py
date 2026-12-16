@@ -8,10 +8,10 @@ Hard rules enforced here, because a dashboard that can mutate state is a trading
 interface by accident:
 
 - GET is the only method that can change what you see. A small enumerated set of
-  POST routes exists: /api/backtest and /api/trade-chart compute from local data,
-  /api/catalog and /api/catalog/refresh read the listing, and /api/sync queues a
-  public download. PUT, DELETE and PATCH return 405, and so does POST on any
-  other path.
+  POST routes exists: /api/backtest, /api/trade-chart and /api/trade-timeline
+  compute from local data, /api/catalog and /api/catalog/refresh read the
+  listing, and /api/sync queues a public download. PUT, DELETE and PATCH return
+  405, and so does POST on any other path.
 - The tester cannot trade, read credentials, or mutate anything. It does not
   import bot.execution or TradingSecrets, and a test asserts that import graph
   stays clean. It writes no files: its only effect is a return value.
@@ -64,7 +64,7 @@ class DashboardServer(ThreadingHTTPServer):
 # Every POST route, explicitly enumerated. Anything not listed is a 405, so a
 # new endpoint cannot appear by accident.
 ROUTES = frozenset(
-    {"/api/backtest", "/api/trade-chart", "/api/catalog", "/api/catalog/refresh", "/api/sync"}
+    {"/api/backtest", "/api/trade-chart", "/api/trade-timeline", "/api/catalog", "/api/catalog/refresh", "/api/sync"}
 )
 
 
@@ -81,6 +81,10 @@ def _route(path: str, payload: dict, server) -> dict:
         return tester.handle(payload, data_root=server.data_root)
     if path == "/api/trade-chart":
         return tester.trade_chart(
+            payload, data_root=server.data_root, reports_dir=server.reports_dir
+        )
+    if path == "/api/trade-timeline":
+        return tester.trade_timeline(
             payload, data_root=server.data_root, reports_dir=server.reports_dir
         )
     if path == "/api/catalog":

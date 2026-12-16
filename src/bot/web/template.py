@@ -165,6 +165,14 @@ box-shadow:0 4px 14px rgba(0,0,0,.5)}
 font-size:11.5px;color:var(--dim)}
 .trade-legend span{display:inline-flex;align-items:center;gap:5px}
 .trade-legend i{display:inline-block;width:14px;height:3px;border-radius:2px}
+.trade-timeline{margin-bottom:10px}
+.tl-wrap{position:relative;margin-top:8px}
+.tl-wrap svg{display:block;width:100%;height:auto;min-height:380px}
+.tl-status{font-size:12px;color:var(--dim);margin-top:4px}
+.tl-legend{display:flex;gap:14px;flex-wrap:wrap;padding:6px 2px 0;
+font-size:11.5px;color:var(--dim)}
+.tl-legend span{display:inline-flex;align-items:center;gap:5px}
+.tl-legend i{display:inline-block;width:14px;height:3px;border-radius:2px}
 .detail-grid{display:grid;grid-template-columns:1fr;gap:0;border:1px solid var(--line);
 border-radius:7px;overflow:hidden;font-size:12.5px}
 .detail-row{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;
@@ -625,6 +633,18 @@ function wireEvents(){
   }
   renderTradeBrowser();
 
+  const tlReport = document.getElementById("tl-report");
+  const tlStrategy = document.getElementById("tl-strategy");
+  const tlBars = document.getElementById("tl-bars");
+  if (tlReport) tlReport.addEventListener("change", loadTimeline);
+  if (tlStrategy) tlStrategy.addEventListener("change", loadTimeline);
+  if (tlBars) tlBars.addEventListener("change", loadTimeline);
+  const tlDownload = document.getElementById("tl-download");
+  if (tlDownload) tlDownload.addEventListener("click", downloadTimelineCsv);
+  // Draw the overview as soon as the dashboard opens, so the chart is the first
+  // thing on the page rather than something you have to ask for.
+  if (tlReport && tlReport.value && !timelineView.data) loadTimeline();
+
   // Start the download poller once; it re-renders when a job finishes.
   if (!window.__jobPollerStarted){
     window.__jobPollerStarted = true;
@@ -686,6 +706,14 @@ function render(s){
 
   const hist = s.trade_history || [];
   const uniq = key => [...new Set(hist.map(t => t[key]).filter(Boolean))].sort();
+  // The continuous trade chart works one persisted report at a time, because a
+  // report is the unit that carries its own market, symbol and timeframe.
+  const timelineReports = [...new Set(hist.map(t => t.report).filter(Boolean))].sort();
+  const timelineOptions = timelineReports.length
+    ? timelineReports.map(r =>
+        `<option value="${esc(r)}"${r === tradeFilters.timelineReport ? " selected" : ""}>${esc(r)}</option>`
+      ).join("")
+    : '<option value="">No persisted reports with trades</option>';
   const tradeOptions = (values, current, allLabel) => {
     let html = `<option value="">${esc(allLabel)}</option>`;
     for (const v of values) {
@@ -837,6 +865,33 @@ function render(s){
       <div class="catalog-note">Unchecking a strategy disables it for research in the tester dropdown only;
         it does not delete registry rows, change validation thresholds, or enable live execution.
         Gate status comes from the local validation registry; failed strategies remain visible here.</div>
+    </section>
+
+    <section class="trade-timeline" id="trade-timeline">
+      <h2>All trades on one chart <span class="muted">(continuous candles, every entry and exit marked)</span></h2>
+      <div class="tb-controls">
+        <div class="field"><label>Report</label>
+          <select id="tl-report">${timelineOptions}</select></div>
+        <div class="field"><label>Strategy</label>
+          <select id="tl-strategy"><option value="">All strategies in report</option></select></div>
+        <div class="field"><label>Resolution</label>
+          <select id="tl-bars">
+            <option value="300">300 bars</option>
+            <option value="600" selected>600 bars</option>
+            <option value="1200">1200 bars</option>
+            <option value="2000">2000 bars</option>
+          </select></div>
+        <div class="field"><label>&nbsp;</label>
+          <button type="button" class="btn" id="tl-download" title="Save every trade in the selected report as a CSV">Download CSV</button></div>
+      </div>
+      <div class="tl-legend">
+        <span><i style="background:var(--ok)"></i>Winning trade</span>
+        <span><i style="background:var(--bad)"></i>Losing trade</span>
+        <span><i style="background:var(--accent)"></i>Entry</span>
+        <span><i style="background:var(--warn)"></i>Exit</span>
+      </div>
+      <div class="tl-status" id="tl-status">Pick a report to draw its trades on one continuous candle chart.</div>
+      <div class="tl-wrap" id="tl-chart"><div class="trade-chart-tip" id="tl-tip"></div></div>
     </section>
 
     <section class="trade-browser" id="trade-history">
@@ -1374,9 +1429,10 @@ function runBacktest(){
 // ------------------------------------------------------- trade chart viewer
 
 const tradeFilters = {strategy: "", symbol: "", timeframe: "", side: "",
-  outcome: "", exit_reason: "", sort: "recent"};
+  outcome: "", exit_reason: "", sort: "recent", timelineReport: ""};
 let lastRun = null;
 let tradeView = {list: [], pos: -1, source: "report", runId: null, token: 0, candles: []};
+let timelineView = {report: "", token: 0, candles: [], data: null};
 
 function fmtPrice(v){
   if (v === null || v === undefined || !isFinite(Number(v))) return "-";
@@ -1641,6 +1697,256 @@ function tradeDetailsHtml(t, data){
     html += '<p class="detail-note">Price gapped through the exit level; the fill is recorded at the candle open (pessimistic gap handling), not at the level price.</p>';
   }
   return html;
+}
+
+function timelineSvg(data){
+  const candles = data.candles || [];
+  const trades = data.trades || [];
+  const n = candles.length;
+  if (!n) return '<div class="trade-chart-status">No candles available for this report.</div>';
+  const W = 1200, H = 520, L = 10, R = 96, T = 16, B = 72;
+  const plotW = W - L - R, plotH = H - T - B;
+  let lo = Infinity, hi = -Infinity;
+  for (const c of candles){
+    if (c.low < lo) lo = c.low;
+    if (c.high > hi) hi = c.high;
+  }
+  if (!isFinite(lo) || !isFinite(hi) || hi <= lo){ lo = (hi || 1) - 1; hi = lo + 2; }
+  const pad = (hi - lo) * 0.06;
+  lo -= pad; hi += pad;
+  const step = plotW / n;
+  const x = i => L + (i + 0.5) * step;
+  const y = p => T + (hi - p) / (hi - lo) * plotH;
+  const parts = [];
+
+  for (let g = 0; g <= 4; g++){
+    const p = lo + (hi - lo) * (g / 4);
+    const yy = y(p);
+    parts.push(`<line x1="${L}" y1="${yy.toFixed(1)}" x2="${W - R}" y2="${yy.toFixed(1)}" stroke="var(--line)" stroke-dasharray="2 6" opacity=".4"/>`);
+    parts.push(`<text x="${W - R + 6}" y="${(yy + 4).toFixed(1)}" fill="var(--dim)" font-size="11" font-family="ui-monospace,monospace">${fmtPrice(p)}</text>`);
+  }
+
+  // Candle bodies are sub-pixel at this zoom, so draw a wick plus a 1px body:
+  // the high/low envelope stays exactly true to the source data.
+  const bw = Math.max(0.8, step * 0.66);
+  for (let i = 0; i < n; i++){
+    const c = candles[i];
+    const col = c.close >= c.open ? "var(--ok)" : "var(--bad)";
+    const cx = x(i);
+    const yo = y(c.open), yc = y(c.close);
+    const top = Math.min(yo, yc);
+    const h = Math.max(0.8, Math.abs(yo - yc));
+    parts.push(`<line x1="${cx.toFixed(2)}" y1="${y(c.high).toFixed(1)}" x2="${cx.toFixed(2)}" y2="${y(c.low).toFixed(1)}" stroke="${col}" stroke-width=".9" opacity=".75"/>`);
+    parts.push(`<rect x="${(cx - bw / 2).toFixed(2)}" y="${top.toFixed(1)}" width="${bw.toFixed(2)}" height="${h.toFixed(1)}" fill="${col}" opacity=".85"/>`);
+  }
+
+  // Every trade: a marker at entry and at exit. Winners and losers differ only
+  // in colour; the tooltip carries the exact numbers.
+  for (let k = 0; k < trades.length; k++){
+    const t = trades[k];
+    const ei = Math.max(0, Math.min(n - 1, Number(t.entry_index)));
+    const xi = Math.max(ei, Math.min(n - 1, Number(t.exit_index)));
+    const up = t.side > 0;
+    const col = t.is_win ? "var(--ok)" : "var(--bad)";
+    const ex = x(ei), xx = x(xi);
+    const ep = finiteNum(t.entry_price), xp = finiteNum(t.exit_price);
+    if (ep !== null && xp !== null){
+      parts.push(`<line x1="${ex.toFixed(1)}" y1="${y(ep).toFixed(1)}" x2="${xx.toFixed(1)}" y2="${y(xp).toFixed(1)}" stroke="${col}" stroke-width="1" opacity=".55"/>`);
+    }
+    if (ep !== null){
+      const ey = y(ep), s = 3.4;
+      // Longs mark below the entry price, shorts above: the marker never hides
+      // the candle body that produced the fill.
+      const py = up ? ey + s : ey - s;
+      parts.push(`<path d="M${ex.toFixed(1)},${py.toFixed(1)} l${(up ? s : -s).toFixed(1)},${(up ? -s : s).toFixed(1)} l${(up ? -s : s).toFixed(1)},${(up ? -s : s).toFixed(1)} z" fill="var(--accent)" stroke="#0e1116" stroke-width=".7"/>`);
+    }
+    if (xp !== null){
+      parts.push(`<circle cx="${xx.toFixed(1)}" cy="${y(xp).toFixed(1)}" r="2.6" fill="${col}" stroke="#0e1116" stroke-width=".8"/>`);
+    }
+  }
+
+  const ticks = [...new Set([0, Math.round((n - 1) / 5), Math.round(2 * (n - 1) / 5),
+    Math.round(3 * (n - 1) / 5), Math.round(4 * (n - 1) / 5), n - 1])];
+  for (const i of ticks){
+    const c = candles[i];
+    if (!c) continue;
+    const label = (c.time || "").replace(" UTC", "");
+    const anchor = i === 0 ? "start" : (i === n - 1 ? "end" : "middle");
+    parts.push(`<text x="${x(i).toFixed(1)}" y="${H - B + 16}" fill="var(--dim)" font-size="10.5" font-family="ui-monospace,monospace" text-anchor="${anchor}">${esc(label.slice(0, 10))}</text>`);
+  }
+
+  // Trade density strip: one tick per trade, so clusters are visible even when
+  // individual markers overlap.
+  const stripY = H - B + 26, stripH = 30;
+  parts.push(`<line x1="${L}" y1="${stripY + stripH}" x2="${W - R}" y2="${stripY + stripH}" stroke="var(--line)" opacity=".6"/>`);
+  for (const t of trades){
+    const ei = Math.max(0, Math.min(n - 1, Number(t.entry_index)));
+    const h = t.is_win ? (stripY + stripH - 6) : stripY;
+    const col = t.is_win ? "var(--ok)" : "var(--bad)";
+    parts.push(`<line x1="${x(ei).toFixed(1)}" y1="${stripY}" x2="${x(ei).toFixed(1)}" y2="${(stripY + stripH).toFixed(1)}" stroke="${col}" stroke-width=".9" opacity=".7"/>`);
+    void h;
+  }
+  parts.push(`<text x="${L}" y="${stripY - 4}" fill="var(--dim)" font-size="10">trade density (entry time, green = win)</text>`);
+
+  for (let i = 0; i < n; i++){
+    parts.push(`<rect x="${(x(i) - step / 2).toFixed(2)}" y="${T}" width="${step.toFixed(2)}" height="${plotH}" fill="transparent" class="tl-hit" data-i="${i}"/>`);
+  }
+  parts.push(`<line id="tl-cross" x1="0" y1="${T}" x2="0" y2="${T + plotH}" stroke="var(--dim)" stroke-dasharray="3 3" opacity="0"/>`);
+
+  return `<svg id="tl-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${parts.join("")}</svg>`;
+}
+
+function renderTimeline(data){
+  const wrap = document.getElementById("tl-chart");
+  const status = document.getElementById("tl-status");
+  if (!wrap) return;
+  timelineView.data = data;
+  timelineView.candles = data.candles || [];
+  const tip = '<div class="trade-chart-tip" id="tl-tip"></div>';
+  wrap.innerHTML = timelineSvg(data) + tip;
+  if (status){
+    const bits = [
+      `${data.trade_count} trade(s)`,
+      `${data.wins}W / ${data.losses}L`,
+      `${data.total_r >= 0 ? "+" : ""}${Number(data.total_r).toFixed(2)}R total`,
+      `${data.bar_count} bars`,
+    ];
+    if (data.downsampled) bits.push(`from ${Number(data.source_bars).toLocaleString()} candles`);
+    status.innerHTML = `<span class="muted">${esc(data.market)} · ${esc(data.symbol)} · ${esc(data.timeframe)} — </span>${esc(bits.join(" · "))}`;
+  }
+  wireTimelineHover();
+}
+
+function wireTimelineHover(){
+  const svg = document.getElementById("tl-svg");
+  const tip = document.getElementById("tl-tip");
+  const cross = document.getElementById("tl-cross");
+  if (!svg || !tip) return;
+  const hits = [...svg.querySelectorAll(".tl-hit")];
+  if (!hits.length) return;
+  const trades = (timelineView.data && timelineView.data.trades) || [];
+  const atIndex = new Map();
+  for (const t of trades){
+    const i = Number(t.entry_index);
+    if (!atIndex.has(i)) atIndex.set(i, []);
+    atIndex.get(i).push(t);
+  }
+  const vb = svg.viewBox.baseVal;
+  const vbW = (vb && vb.width) || 1200;
+  const show = (hit) => {
+    const i = Number(hit.dataset.i);
+    const c = timelineView.candles && timelineView.candles[i];
+    if (!c) return;
+    const cx = Number(hit.getAttribute("x")) + Number(hit.getAttribute("width")) / 2;
+    if (cross){ cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.setAttribute("opacity", "1"); }
+    const rect = svg.getBoundingClientRect();
+    const px = (cx / vbW) * rect.width;
+    const here = atIndex.get(i) || [];
+    const rows = here.slice(0, 4).map(t => {
+      const r = Number(t.r_multiple);
+      const col = t.is_win ? "var(--ok)" : "var(--bad)";
+      return `<div style="color:${col}">${esc(t.direction)} ${r >= 0 ? "+" : ""}${r.toFixed(2)}R · ${esc(t.exit_reason || "")}</div>`;
+    }).join("");
+    tip.innerHTML = `<div><strong>${esc(c.time)}</strong></div>
+      <div>O ${fmtPrice(c.open)} H ${fmtPrice(c.high)}</div>
+      <div>L ${fmtPrice(c.low)} C ${fmtPrice(c.close)}</div>
+      ${rows ? `<div style="margin-top:4px;border-top:1px solid var(--line);padding-top:4px">${rows}</div>` : ""}`;
+    tip.style.left = Math.max(100, Math.min(rect.width - 100, px)) + "px";
+    tip.classList.add("on");
+  };
+  const hide = () => {
+    tip.classList.remove("on");
+    if (cross) cross.setAttribute("opacity", "0");
+  };
+  hits.forEach(hit => {
+    hit.addEventListener("mouseenter", () => show(hit));
+    hit.addEventListener("mousemove", () => show(hit));
+  });
+  svg.addEventListener("mouseleave", hide);
+  svg.addEventListener("click", ev => {
+    const hit = ev.target && ev.target.classList && ev.target.classList.contains("tl-hit") ? ev.target : null;
+    if (!hit) return;
+    const i = Number(hit.dataset.i);
+    const here = atIndex.get(i) || [];
+    if (!here.length) return;
+    // Jump straight from the overview into the existing single-trade viewer.
+    const list = (tradeView.history || []).filter(t => t.report === timelineView.report);
+    const rec = here[0];
+    const pos = list.findIndex(t => Number(t.index) === Number(rec.index));
+    if (pos >= 0) openTrade(list, pos, "report", null);
+  });
+}
+
+function downloadTimelineCsv(){
+  const reportSel = document.getElementById("tl-report");
+  const report = reportSel ? reportSel.value : "";
+  if (!report){
+    setTimelineStatus("No persistent report selected, so there is nothing to download.", true);
+    return;
+  }
+  // The server already serves report files by name; this is the exact CSV the
+  // chart and the metrics were computed from, so nothing is re-derived here.
+  const url = `/reports/${encodeURIComponent(report + "_trades.csv")}`;
+  fetch(url, {cache: "no-store"})
+    .then(resp => {
+      if (!resp.ok) throw new Error(`download failed (${resp.status})`);
+      return resp.blob();
+    })
+    .then(blob => {
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = `${report}_trades.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      // Revoke on the next tick so the click has certainly been handled.
+      setTimeout(() => URL.revokeObjectURL(href), 0);
+      setTimelineStatus(`Saved ${a.download}`, false);
+    })
+    .catch(err => setTimelineStatus(esc(err.message), true));
+}
+
+function setTimelineStatus(message, isError){
+  const status = document.getElementById("tl-status");
+  if (!status) return;
+  status.innerHTML = isError
+    ? `<span style="color:var(--bad)">${esc(message)}</span>`
+    : esc(message);
+}
+
+function loadTimeline(){
+  const reportSel = document.getElementById("tl-report");
+  const stratSel = document.getElementById("tl-strategy");
+  const barsSel = document.getElementById("tl-bars");
+  const status = document.getElementById("tl-status");
+  const report = reportSel ? reportSel.value : "";
+  if (!report){
+    if (status) status.textContent = "No persisted report with trades yet. Run a backtest or bot validate first.";
+    return;
+  }
+  timelineView.report = report;
+  tradeFilters.timelineReport = report;
+  if (stratSel){
+    const strategies = [...new Set((lastState && lastState.trade_history || [])
+      .filter(t => t.report === report).map(t => t.strategy).filter(Boolean))].sort();
+    const current = stratSel.value;
+    stratSel.innerHTML = '<option value="">All strategies in report</option>' +
+      strategies.map(s => `<option value="${esc(s)}"${s === current ? " selected" : ""}>${esc(s)}</option>`).join("");
+  }
+  const payload = {report: report, target_bars: Number(barsSel ? barsSel.value : 600)};
+  if (stratSel && stratSel.value) payload.strategy = stratSel.value;
+  const token = timelineView.token = (timelineView.token || 0) + 1;
+  if (status) status.textContent = "Computing continuous candle chart from local data…";
+  post("/api/trade-timeline", payload)
+    .then(data => {
+      if (token !== timelineView.token) return;
+      renderTimeline(data);
+    })
+    .catch(err => {
+      if (token !== timelineView.token) return;
+      if (status) status.innerHTML = `<span style="color:var(--bad)">${esc(err.message)}</span>`;
+    });
 }
 
 function tradeSvg(data){

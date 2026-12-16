@@ -431,6 +431,150 @@ def _fifteen_min_overlays(
     }
 
 
+def _bucket_frame(frame: pd.DataFrame, target_bars: int) -> tuple[pd.DataFrame, np.ndarray]:
+    """Aggregate a long candle series down to roughly ``target_bars`` bars.
+
+    Returns the aggregated frame plus, for every source candle, the position of
+    the aggregated bar it was folded into. Aggregation is OHLC-correct (first
+    open, max high, min low, last close, summed volume), so no high or low is
+    ever dropped and the last bar's close is still the true last close.
+    """
+    n = len(frame)
+    if target_bars <= 0 or n <= target_bars:
+        return frame.reset_index(drop=True), np.arange(n, dtype="int64")
+    size = math.ceil(n / target_bars)
+    bucket = (np.arange(n) // size).astype("int64")
+    grouped = frame.groupby(bucket, sort=True)
+    agg = grouped.agg(
+        ts=("ts", "first"),
+        open=("open", "first"),
+        high=("high", "max"),
+        low=("low", "min"),
+        close=("close", "last"),
+    )
+    if "volume" in frame.columns:
+        agg["volume"] = grouped["volume"].sum()
+    else:
+        agg["volume"] = 0.0
+    # Buckets are sorted and dense over range(n // size + 1), so the bucket id
+    # is already the aggregated bar position.
+    return agg.reset_index(drop=True), bucket
+
+
+def _marker(
+    record: dict[str, Any],
+    *,
+    ts_to_pos: dict[int, int],
+    fallback: int,
+) -> dict[str, Any]:
+    """Place one trade's entry/exit onto the aggregated timeline."""
+    entry_ts = int(record.get("entry_ts") or 0)
+    exit_ts = int(record.get("exit_ts") or 0)
+    return {
+        "index": int(record.get("index", 0)),
+        "side": int(record.get("side", 1)),
+        "direction": record.get("direction", "LONG"),
+        "entry_ts": entry_ts,
+        "exit_ts": exit_ts,
+        "entry_time": record.get("entry_time", ""),
+        "exit_time": record.get("exit_time", ""),
+        "entry_price": record.get("entry_price"),
+        "exit_price": record.get("exit_price"),
+        "initial_stop": record.get("initial_stop"),
+        "initial_target": record.get("initial_target"),
+        "has_fixed_target": record.get("has_fixed_target", False),
+        "r_multiple": record.get("r_multiple"),
+        "is_win": bool(record.get("is_win", False)),
+        "exit_reason": record.get("exit_reason", ""),
+        "entry_index": ts_to_pos.get(entry_ts, fallback),
+        "exit_index": ts_to_pos.get(exit_ts, fallback),
+    }
+
+
+def build_timeline_payload(
+    records: list[dict[str, Any]],
+    frame: pd.DataFrame,
+    *,
+    market: str,
+    symbol: str,
+    timeframe: str,
+    target_bars: int = 600,
+) -> dict[str, Any]:
+    """One continuous candle series spanning every trade, with all trades marked.
+
+    Unlike :func:`build_chart_payload`, which zooms into a single trade with a
+    fixed number of context bars, this covers the whole traded range and
+    downsamples the candles to stay readable. Entry/exit positions are mapped
+    back onto the aggregated bars, and levels stay exactly as the engine
+    recorded them.
+    """
+    if frame is None or frame.empty:
+        raise ValueError("no price frame available for this timeline")
+    if not records:
+        raise ValueError("no trades to plot on this timeline")
+    index_frame = frame.reset_index(drop=True)
+    ts_values = index_frame["ts"].to_numpy(dtype="int64")
+
+    entry_ts_all = [int(r["entry_ts"]) for r in records if r.get("entry_ts")]
+    exit_ts_all = [int(r["exit_ts"]) for r in records if r.get("exit_ts")]
+    if not entry_ts_all or not exit_ts_all:
+        raise ValueError("trades have no entry/exit timestamps")
+    start_abs = _find_index(ts_values, min(entry_ts_all))
+    end_abs = _find_index(ts_values, max(exit_ts_all))
+    if end_abs < start_abs:
+        start_abs, end_abs = end_abs, start_abs
+    window_full = index_frame.iloc[start_abs : end_abs + 1]
+    if window_full.empty:
+        raise ValueError("no candles inside the traded range")
+
+    bars, bucket_of = _bucket_frame(window_full, max(1, int(target_bars)))
+    ts_to_pos = {
+        int(ts): int(bucket_of[pos])
+        for pos, ts in enumerate(ts_values[start_abs : end_abs + 1])
+    }
+    last_pos = max(0, len(bars) - 1)
+    candles = [
+        {
+            "ts": int(row_data.ts),
+            "time": _iso(int(row_data.ts)),
+            "open": float(row_data.open),
+            "high": float(row_data.high),
+            "low": float(row_data.low),
+            "close": float(row_data.close),
+            "volume": float(getattr(row_data, "volume", 0.0) or 0.0),
+        }
+        for row_data in bars.itertuples(index=False)
+    ]
+    markers = [
+        _marker(record, ts_to_pos=ts_to_pos, fallback=last_pos)
+        for record in sorted(records, key=lambda r: int(r.get("entry_ts") or 0))
+    ]
+    for marker in markers:
+        if marker["exit_index"] < marker["entry_index"]:
+            marker["exit_index"] = marker["entry_index"]
+
+    wins = sum(1 for m in markers if m["is_win"])
+    r_values = [
+        float(m["r_multiple"]) for m in markers if m.get("r_multiple") is not None
+    ]
+    return {
+        "market": market,
+        "symbol": symbol,
+        "timeframe": timeframe,
+        "candles": candles,
+        "trades": markers,
+        "bar_count": len(candles),
+        "source_bars": len(window_full),
+        "downsampled": len(candles) != len(window_full),
+        "window_start_ts": int(window_full["ts"].iloc[0]),
+        "window_end_ts": int(window_full["ts"].iloc[-1]),
+        "trade_count": len(markers),
+        "wins": wins,
+        "losses": len(markers) - wins,
+        "total_r": sum(r_values) if r_values else 0.0,
+    }
+
+
 def build_chart_payload(
     record: dict[str, Any],
     row: Any,

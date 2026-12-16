@@ -31,7 +31,11 @@ from uuid import uuid4
 import pandas as pd
 
 from bot.analytics.report import BacktestReport, run_report
-from bot.analytics.trade_chart import build_chart_payload, trade_record
+from bot.analytics.trade_chart import (
+    build_chart_payload,
+    build_timeline_payload,
+    trade_record,
+)
 from bot.backtest.costs import Costs
 from bot.backtest.data import DataNotFoundError, available_series, load_frame
 from bot.data.catalog import ASSET_CLASS_LABELS, get_catalog
@@ -321,6 +325,62 @@ def _report_frame(
         raise RequestError("report filename does not identify market/symbol/timeframe")
     market, symbol, timeframe = parts[0], parts[1], parts[2]
     return stem, frame, {"market": market, "symbol": symbol, "timeframe": timeframe}
+
+
+def trade_timeline(
+    payload: dict[str, Any],
+    *,
+    data_root: Path,
+    reports_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Return one continuous candle series with every trade in a report marked."""
+    if not isinstance(payload, dict):
+        raise RequestError("request body must be a JSON object")
+    target_bars = _bounded_int(payload, "target_bars", 600, 60, 3000)
+    stem, frame_csv, meta = _report_frame(
+        payload, data_root=data_root, reports_dir=reports_dir
+    )
+    only = payload.get("strategy")
+    if isinstance(only, str) and only.strip():
+        wanted = only.strip()
+        frame_csv = frame_csv[frame_csv["strategy"].astype(str) == wanted]
+        if frame_csv.empty:
+            raise RequestError(f"no trades for strategy {wanted!r} in this report")
+    try:
+        frame = load_frame(data_root, meta["market"], meta["symbol"], meta["timeframe"])
+    except DataNotFoundError as exc:
+        raise RequestError(str(exc)) from None
+    records = []
+    for index, (_, row) in enumerate(frame_csv.iterrows()):
+        records.append(
+            trade_record(
+                row,
+                index,
+                market=meta["market"],
+                symbol=meta["symbol"],
+                timeframe=meta["timeframe"],
+                strategy=str(row.get("strategy", "") or ""),
+                params=row.get("params", ""),
+                equity_before=None,
+                risk_pct=0.01,
+            )
+        )
+    if not records:
+        raise RequestError("trade report has no trades")
+    try:
+        result = build_timeline_payload(
+            records,
+            frame,
+            market=meta["market"],
+            symbol=meta["symbol"],
+            timeframe=meta["timeframe"],
+            target_bars=target_bars,
+        )
+    except ValueError as exc:
+        raise RequestError(str(exc)) from None
+    result["source"] = "report"
+    result["report"] = stem
+    return result
 
 
 def trade_chart(
