@@ -258,6 +258,32 @@ def test_limit_entry_times_out_and_does_not_rearm_until_signal_resets() -> None:
     assert result.limit_orders_expired == 1
 
 
+def test_limit_entry_uses_conservative_limit_price_on_a_gap() -> None:
+    n = 10
+    lows = [99.5] * n
+    lows[1] = 96.5
+    frame = atr_bars(
+        [100.0] * n,
+        opens=[100.0, 97.0] + [100.0] * (n - 2),
+        lows=lows,
+    )
+    position = Signals(
+        pd.Series([LONG] * n, dtype="int8"),
+        limit_price=pd.Series([99.0] * n, dtype="float64"),
+    )
+    risk = RiskParams(
+        atr_n=1,
+        stop_atr=5.0,
+        take_profit_atr=0.0,
+        max_holding_bars=100,
+        limit_entry=True,
+        limit_timeout_bars=3,
+    )
+    result = _run(frame, position, risk=risk)
+    assert not result.trades.empty
+    assert float(result.trades.iloc[0]["entry_price"]) == pytest.approx(99.0)
+
+
 def test_volatility_slippage_scales_with_atr() -> None:
     frame = atr_bars([100.0] * 10, range_width=2.0)
     costs = Costs(

@@ -461,10 +461,10 @@ def run_backtest(
                 )
                 if touched:
                     pos = pending_side
-                    if pos == LONG:
-                        raw_fill = min(float(opens[j]), pending_limit)
-                    else:
-                        raw_fill = max(float(opens[j]), pending_limit)
+                    # Conservative fill: a resting limit fills at its limit price
+                    # (no price improvement from a gap), with zero entry slippage
+                    # because the order was resting rather than taking liquidity.
+                    raw_fill = pending_limit
                     entry_price = raw_fill
                     entry_slippage_per_unit = 0.0
                     entry_fee_rate_used = costs.entry_fee_rate(maker=True)
