@@ -39,7 +39,7 @@ def _frame(n: int = 900, seed: int = 11) -> pd.DataFrame:
 
 def test_regime_trend_is_registered() -> None:
     assert "regime_trend" in STRATEGIES
-    assert len(STRATEGIES) == 11 + len(LUX_STRATEGIES)
+    assert len(STRATEGIES) == 12 + len(LUX_STRATEGIES)
 
 
 def test_regime_trend_is_causal() -> None:

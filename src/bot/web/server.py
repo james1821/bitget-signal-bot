@@ -7,9 +7,11 @@ surface. It binds to localhost by default.
 Hard rules enforced here, because a dashboard that can mutate state is a trading
 interface by accident:
 
-- GET is the only method that can change what you see. Exactly ONE POST route
-  exists: /api/backtest, which runs a pure backtest computation. PUT, DELETE and
-  PATCH return 405, and so does POST on any other path.
+- GET is the only method that can change what you see. A small enumerated set of
+  POST routes exists: /api/backtest and /api/trade-chart compute from local data,
+  /api/catalog and /api/catalog/refresh read the listing, and /api/sync queues a
+  public download. PUT, DELETE and PATCH return 405, and so does POST on any
+  other path.
 - The tester cannot trade, read credentials, or mutate anything. It does not
   import bot.execution or TradingSecrets, and a test asserts that import graph
   stays clean. It writes no files: its only effect is a return value.
@@ -61,19 +63,26 @@ class DashboardServer(ThreadingHTTPServer):
 
 # Every POST route, explicitly enumerated. Anything not listed is a 405, so a
 # new endpoint cannot appear by accident.
-ROUTES = frozenset({"/api/backtest", "/api/catalog", "/api/catalog/refresh", "/api/sync"})
+ROUTES = frozenset(
+    {"/api/backtest", "/api/trade-chart", "/api/catalog", "/api/catalog/refresh", "/api/sync"}
+)
 
 
 def _route(path: str, payload: dict, server) -> dict:
     """Dispatch a validated POST to its handler.
 
-    All three are safe by construction: none can trade, read credentials or touch
-    the execution package. Two read the catalog, one queues a data download.
+    All routes are safe by construction: none can trade, read credentials or
+    touch the execution package. Two compute from local data, two read the
+    catalog, and one queues a public data download.
     """
     from bot.web import tester
 
     if path == "/api/backtest":
         return tester.handle(payload, data_root=server.data_root)
+    if path == "/api/trade-chart":
+        return tester.trade_chart(
+            payload, data_root=server.data_root, reports_dir=server.reports_dir
+        )
     if path == "/api/catalog":
         return tester.catalog_search(payload, data_root=server.data_root)
     if path == "/api/catalog/refresh":

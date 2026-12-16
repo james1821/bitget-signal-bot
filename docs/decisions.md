@@ -367,3 +367,54 @@ Walk-forward gate result on the best candidate: **expectancy -0.337R, profit fac
 tier, or a fee-discount arrangement) or a signal far stronger than anything in this
 family. Raising position size or loosening the gate does not change this: the
 expectancy is negative per trade, so trading more or bigger only loses faster.
+
+## D27. Trade charts read recorded levels, never recomputed ones
+
+**Date:** 2026-12-15
+**Decision:** The engine persists diagnostic-only fields (`stop_path`,
+`target_path`, `exit_gap`, `both_levels_touched`, `fees_r`, `funding_r`,
+`slippage_r`) on each trade row; the viewer renders those exact values against
+the exact OHLCV frame the backtest saw.
+
+Recomputing stops or targets in the chart code would drift from what the engine
+actually executed (slippage, intrabar stop-first, gap fills, causal trailing),
+so the chart would quietly disagree with the metrics it is meant to explain.
+Execution decisions and all legacy trade columns are unchanged; the new fields
+are written when a trade closes and never feed back into the engine. The tester
+keeps the exact `BacktestReport`, frame and trade rows in a bounded in-memory
+cache keyed by `run_id`, so a chart request cannot race a newer run or read a
+different slice of data. Validation reports store R-multiples without account
+equity, so report-sourced charts display normalized 1R sizing and say so.
+
+## D28. 15 Min Trade: approximation labelled, no fixed TP, gate unchanged
+
+**Date:** 2026-12-15
+**Decision:** Implement the requested 15-minute strategy as `15_min_trade`
+(display alias `15 Min Trade`) using the existing registry, engine, walk-forward
+pipeline and dashboard. The BX Trender component is kept in its own module and
+labelled **`BX Trender Approximation`** everywhere because the original
+Puppytherapy Pine source could not be verified line-for-line; the reconstruction
+follows the public QuantTherapy B-Xtrender Backtest Edition / TDX formula and
+does not claim to reproduce TradingView bar-for-bar.
+
+The original strategy has no fixed take-profit. Rather than silently adding a
+target, `RiskParams.take_profit_atr=0` now means "no fixed target" (target price
+is NaN and no target path exists), and opposing signals become flat signals that
+the engine fills at the next bar's open with reason `signal`. Emergency stop
+(prior-swing ATR override from the signal bar), maximum holding period and the
+optional UTC-day realized-R loss breaker (`max_daily_loss_r`, default 0 for all
+existing strategies, 3R for this strategy) are separate risk controls and are
+labelled as such in trade details. The gate, its thresholds and live-execution
+safeguards were not changed.
+
+**Measured outcome (real 15m data, realistic costs):** the strategy fails the
+statistical gate on BTCUSDT SPOT (221 OOS trades, -0.3878R expectancy, PF 0.37,
+DSR 0.000, 0/3 positive regimes, 0/3 neighbours profitable), on ETHUSDT SPOT
+(232 trades, -0.2396R, PF 0.51, DSR 0.000) and on USDT-FUTURES BTCUSDT
+(215 trades, -0.3815R, PF 0.37; funding unavailable in local data so funding is
+zero). All four six-month periods were negative on BTC and ETH. At 0.5%/1%/2%
+risk the BTC SPOT max drawdowns were 35.3%/58.4%/83.1%, so 2% is not
+sustainable. The official gate verdict is `LOW_CONFIDENCE` only because the
+729.99-day history is 15 minutes below the 730-day threshold; every statistical
+criterion fails. The strategy is marked **FAILED**, and no parameter or gate
+change was made to rescue it.

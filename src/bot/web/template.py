@@ -129,6 +129,64 @@ margin-top:1px}
 .kpi.warn .v{color:var(--warn)}
 footer{padding:16px 24px 40px;color:var(--dim);font-size:12px;text-align:center;
 max-width:1500px;margin:0 auto}
+.trade-browser{padding:0 0 4px}
+.trade-browser .tb-controls{display:flex;gap:10px;flex-wrap:wrap;padding:12px 16px;
+border-bottom:1px solid var(--line);align-items:flex-end}
+.trade-browser .tb-controls .field{min-width:120px}
+.trade-browser .tb-count{padding:8px 16px;color:var(--dim);font-size:12px}
+.trade-browser table tbody tr{cursor:pointer}
+.trade-browser table tbody tr:hover{background:rgba(88,166,255,.08)}
+.trade-browser .tb-scroll{max-height:360px;overflow:auto}
+.pill.long{background:rgba(63,185,80,.15);color:var(--ok);border-color:rgba(63,185,80,.4)}
+.pill.short{background:rgba(248,81,73,.15);color:var(--bad);border-color:rgba(248,81,73,.4)}
+.modal{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.72);
+display:flex;align-items:flex-start;justify-content:center;padding:24px;overflow:auto}
+.modal[hidden]{display:none}
+.modal-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+width:min(1400px,100%);box-shadow:0 20px 60px rgba(0,0,0,.55);overflow:hidden}
+.modal-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;
+border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:2}
+.modal-head h2{font-size:14px;margin:0;font-weight:650}
+.modal-head .spacer{flex:1}
+.modal-body{padding:0 0 16px}
+.trade-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:0}
+@media (max-width:1000px){.trade-layout{grid-template-columns:1fr}}
+.trade-chart-panel{padding:12px 16px 4px;min-width:0;border-right:1px solid var(--line)}
+.trade-details-panel{padding:12px 16px;min-width:0}
+.trade-chart-wrap{position:relative}
+.trade-chart-wrap svg{display:block;width:100%;height:auto;min-height:380px}
+.trade-chart-tip{position:absolute;pointer-events:none;background:#0d1117;
+border:1px solid var(--line);border-radius:6px;padding:7px 10px;
+font:12px ui-monospace,monospace;color:var(--txt);white-space:nowrap;
+transform:translate(-50%,-100%);opacity:0;transition:opacity .1s;z-index:5;
+box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.trade-chart-tip.on{opacity:1}
+.trade-legend{display:flex;gap:14px;flex-wrap:wrap;padding:8px 2px 0;
+font-size:11.5px;color:var(--dim)}
+.trade-legend span{display:inline-flex;align-items:center;gap:5px}
+.trade-legend i{display:inline-block;width:14px;height:3px;border-radius:2px}
+.detail-grid{display:grid;grid-template-columns:1fr;gap:0;border:1px solid var(--line);
+border-radius:7px;overflow:hidden;font-size:12.5px}
+.detail-row{display:flex;justify-content:space-between;gap:10px;padding:7px 10px;
+border-bottom:1px solid var(--line)}
+.detail-row:last-child{border-bottom:none}
+.detail-row .dk{color:var(--dim)}
+.detail-row .dv{text-align:right;font-variant-numeric:tabular-nums;word-break:break-word}
+.detail-note{margin:10px 0 0;padding:9px 10px;border-radius:6px;font-size:12px;
+background:rgba(210,153,34,.08);border:1px solid rgba(210,153,34,.25);color:var(--warn)}
+.trade-chart-status{padding:24px 16px;color:var(--dim);text-align:center}
+#tester-trades{border-top:1px solid var(--line)}
+#tester-trades h2{font-size:13px;margin:0;padding:12px 16px;border-bottom:1px solid var(--line);
+font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.05em;
+display:flex;align-items:center;gap:8px}
+.trade-browser .tb-empty{padding:20px 16px;color:var(--dim);text-align:center}
+.catalog-toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)}
+.catalog-row-off{opacity:.45}
+.pill.approx{background:rgba(210,153,34,.15);color:var(--warn);border-color:rgba(210,153,34,.4)}
+.bx-panel-title{padding:6px 2px 0;font-size:11.5px;color:var(--dim)}
+.bx-panel-title strong{color:var(--txt)}
+.trade-chart-wrap svg.bx-svg{min-height:0;height:auto;margin-top:2px}
+.catalog-note{padding:10px 16px;color:var(--dim);font-size:12px;border-top:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -146,6 +204,19 @@ max-width:1500px;margin:0 auto}
   Every figure is a historical out-of-sample estimate, not a guarantee.
   Past performance does not predict future results.
 </footer>
+<div id="trade-modal" class="modal" hidden>
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="tm-title">Trade</h2>
+      <span id="tm-pill"></span>
+      <span class="spacer"></span>
+      <button type="button" id="tm-prev">Previous</button>
+      <button type="button" id="tm-next">Next</button>
+      <button type="button" id="tm-close">Close</button>
+    </div>
+    <div class="modal-body" id="tm-body"></div>
+  </div>
+</div>
 <script id="initial-state" type="application/json">__STATE__</script>
 <script>
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c =>
@@ -425,7 +496,7 @@ function populateTester(s){
     // LuxAlgo ports) were runnable from the CLI but missing from this dropdown.
     // The select is a NEW node after every re-render, so it is refilled each
     // time; a "filled once" flag would leave the fresh node empty.
-    const singles = s.strategy_names || [];
+    const singles = (s.strategy_names || []).filter(n => !researchDisabled.has(n));
     const combos = s.strategy_combos || [];
     const current = uiState.strategy || "";
     const singleSel = singles.includes(current)
@@ -437,14 +508,52 @@ function populateTester(s){
       '<optgroup label="Combined strategies">' +
       optionsFor(combos, combos.includes(current) ? current : "") +
       '</optgroup>';
+    uiState.strategy = strat.value;
+    applyStrategyDefaults(strat.value);
+  }
+}
+
+function applyStrategyDefaults(name){
+  const entry = (lastState && lastState.strategy_catalog || []).find(e => e.name === name);
+  if (!entry) return;
+  const set = (id, value) => {
+    const el = document.getElementById(id);
+    if (el && value !== null && value !== undefined) el.value = value;
+  };
+  if (entry.default_risk_pct !== null && entry.default_risk_pct !== undefined){
+    set("t-risk", String(Number((Number(entry.default_risk_pct) * 100).toFixed(2))));
+  }
+  const dr = entry.default_risk;
+  if (dr){
+    set("t-stop", dr.stop_atr);
+    set("t-tp", dr.take_profit_atr);
+    set("t-hold", dr.max_holding_bars);
+    set("t-atr", dr.atr_n);
+    set("t-daily-loss", dr.max_daily_loss_r);
   }
 }
 
 // Remembered across re-renders, because render() replaces #app wholesale.
 let lastCatalog = null;
+let lastState = null;
 const uiState = {query: "", market: "", asset_class: "", tf: "1D", days: "730", strategy: ""};
 const FIELD_IDS = {"s-query": "query", "s-market": "market", "s-class": "asset_class",
                    "s-tf": "tf", "s-days": "days"};
+const RESEARCH_KEY = "bsb-research-disabled-v1";
+let researchDisabled = new Set();
+try {
+  const stored = JSON.parse(localStorage.getItem(RESEARCH_KEY) || "[]");
+  if (Array.isArray(stored)) researchDisabled = new Set(stored.map(String));
+} catch (e) { researchDisabled = new Set(); }
+function saveResearchDisabled(){
+  try { localStorage.setItem(RESEARCH_KEY, JSON.stringify([...researchDisabled])); } catch (e) {}
+}
+function gateBadge(status, note){
+  if (status === "approved") return '<span class="pill pass">passed gate</span>';
+  if (status === "not_validated" || !status) return '<span class="pill mut">not validated</span>';
+  if (status === "low_confidence") return `<span class="pill low" title="${esc(note || "")}">failed gate (low conf)</span>`;
+  return `<span class="pill fail" title="${esc(note || "")}">failed gate</span>`;
+}
 
 function captureUiState(){
   for (const id of Object.keys(FIELD_IDS)){
@@ -474,7 +583,21 @@ function wireEvents(){
   const run = document.getElementById("t-run");
   if (run) run.addEventListener("click", runBacktest);
   const strat = document.getElementById("t-strategy");
-  if (strat) strat.addEventListener("change", () => { uiState.strategy = strat.value; });
+  if (strat) strat.addEventListener("change", () => {
+    uiState.strategy = strat.value;
+    applyStrategyDefaults(strat.value);
+  });
+  document.querySelectorAll("[data-catalog-toggle]").forEach(cb => {
+    cb.addEventListener("change", () => {
+      const name = cb.dataset.catalogToggle;
+      if (cb.checked) researchDisabled.delete(name);
+      else researchDisabled.add(name);
+      saveResearchDisabled();
+      const row = cb.closest("tr");
+      if (row) row.classList.toggle("catalog-row-off", !cb.checked);
+      populateTester(lastState);
+    });
+  });
 
   const search = document.getElementById("s-search");
   if (search) search.addEventListener("click", searchCatalog);
@@ -489,6 +612,19 @@ function wireEvents(){
 
   wireChartHover();
 
+  const tbFields = {"tb-strategy": "strategy", "tb-symbol": "symbol",
+    "tb-timeframe": "timeframe", "tb-side": "side", "tb-outcome": "outcome",
+    "tb-exit": "exit_reason", "tb-sort": "sort"};
+  for (const [id, key] of Object.entries(tbFields)) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.addEventListener("change", () => {
+      tradeFilters[key] = el.value;
+      renderTradeBrowser();
+    });
+  }
+  renderTradeBrowser();
+
   // Start the download poller once; it re-renders when a job finishes.
   if (!window.__jobPollerStarted){
     window.__jobPollerStarted = true;
@@ -497,6 +633,7 @@ function wireEvents(){
 }
 
 function render(s){
+  lastState = s;
   document.getElementById("generated").textContent = "updated " + s.generated_at;
   const v = s.validation;
   const liveNote = s.counts.live === 0
@@ -546,6 +683,50 @@ function render(s){
       <td class="muted">${esc(r.modified)}</td>
       <td class="num">${r.size_kb}</td></tr>`).join("")
     : `<tr><td colspan="3" class="empty">No reports generated yet.</td></tr>`;
+
+  const hist = s.trade_history || [];
+  const uniq = key => [...new Set(hist.map(t => t[key]).filter(Boolean))].sort();
+  const tradeOptions = (values, current, allLabel) => {
+    let html = `<option value="">${esc(allLabel)}</option>`;
+    for (const v of values) {
+      html += `<option value="${esc(v)}"${current === v ? " selected" : ""}>${esc(v)}</option>`;
+    }
+    return html;
+  };
+  const sortDefs = [["recent", "Most recent"], ["winners", "Biggest winners"],
+    ["losers", "Biggest losers"], ["r_high", "Highest R-multiple"],
+    ["r_low", "Lowest R-multiple"]];
+  const sortOpts = sortDefs.map(([v, l]) =>
+    `<option value="${v}"${tradeFilters.sort === v ? " selected" : ""}>${esc(l)}</option>`).join("");
+
+  const catalogEntries = s.strategy_catalog || [];
+  const catalogRows = catalogEntries.length ? catalogEntries.map(e => {
+    const off = researchDisabled.has(e.name);
+    const indLabel = e.indicator_label || "";
+    const approx = /approxim/i.test(indLabel);
+    const indBadge = indLabel
+      ? `<span class="pill ${approx ? "approx" : "mut"}">${esc(indLabel)}</span>`
+      : '<span class="muted">—</span>';
+    const riskPct = (e.default_risk_pct !== null && e.default_risk_pct !== undefined)
+      ? `${String(Number((Number(e.default_risk_pct) * 100).toFixed(2)))}% default`
+      : "1% gate default";
+    const method = e.methodology || {};
+    const provenance = method.provenance
+      ? `<div class="muted" style="font-size:11.5px;white-space:normal;max-width:520px">${esc(method.provenance)}</div>`
+      : "";
+    return `<tr data-catalog-row="${esc(e.name)}" class="${off ? "catalog-row-off" : ""}">
+      <td><label class="catalog-toggle">
+        <input type="checkbox" data-catalog-toggle="${esc(e.name)}" ${off ? "" : "checked"}>
+        <strong>${esc(e.display_name || e.name)}</strong></label>
+        <div class="muted" style="font-size:11.5px">${esc(e.name)}</div></td>
+      <td style="white-space:normal;max-width:560px">${esc(e.description || "")}${provenance}</td>
+      <td>${indBadge}</td>
+      <td>${gateBadge(e.gate_status, e.gate_note)}
+        <div class="muted" style="font-size:11.5px">${e.trade_history_count || 0} persisted trade(s)</div></td>
+      <td class="num">${e.grid_size}</td>
+      <td class="num">${esc(riskPct)}</td>
+    </tr>`;
+  }).join("") : '<tr><td colspan="6" class="empty">No strategies registered.</td></tr>';
 
   document.getElementById("app").innerHTML = `
        <section id="symbols">
@@ -606,9 +787,11 @@ function render(s){
         <div class="field"><label>Stop (ATR)</label>
           <input id="t-stop" type="number" value="2.0" min="0.1" step="0.5"></div>
         <div class="field"><label>Take-profit (ATR)</label>
-          <input id="t-tp" type="number" value="4.0" min="0.1" step="0.5"></div>
+          <input id="t-tp" type="number" value="4.0" min="0" step="0.5"></div>
         <div class="field"><label>Max hold (bars)</label>
           <input id="t-hold" type="number" value="48" min="1" step="1"></div>
+        <div class="field"><label>Max daily loss (R, 0=off)</label>
+          <input id="t-daily-loss" type="number" value="0" min="0" step="0.5"></div>
         <div class="field"><label>Fee (bps/side)</label>
           <input id="t-fee" type="number" value="6" min="0" step="1"></div>
         <div class="field"><label>Slippage (bps/side)</label>
@@ -643,6 +826,47 @@ function render(s){
         <span class="status" id="t-status">Ready. Uses local public data only.</span>
       </div>
       <div id="t-result"></div>
+    </section>
+
+    <section id="strategy-catalog">
+      <h2>Strategy catalog <span class="muted">(research enable/disable · gate status · indicator provenance)</span></h2>
+      <table><thead><tr>
+        <th>Strategy</th><th>Description</th><th>Indicator</th>
+        <th>Validation gate</th><th class="num">Grid</th><th class="num">Risk default</th>
+      </tr></thead><tbody>${catalogRows}</tbody></table>
+      <div class="catalog-note">Unchecking a strategy disables it for research in the tester dropdown only;
+        it does not delete registry rows, change validation thresholds, or enable live execution.
+        Gate status comes from the local validation registry; failed strategies remain visible here.</div>
+    </section>
+
+    <section class="trade-browser" id="trade-history">
+      <h2>Trade history <span class="muted">(all persisted backtest trades — click to inspect the chart)</span></h2>
+      <div class="tb-controls">
+        <div class="field"><label>Strategy</label>
+          <select id="tb-strategy">${tradeOptions(uniq("strategy"), tradeFilters.strategy, "All strategies")}</select></div>
+        <div class="field"><label>Symbol</label>
+          <select id="tb-symbol">${tradeOptions(uniq("symbol"), tradeFilters.symbol, "All symbols")}</select></div>
+        <div class="field"><label>Timeframe</label>
+          <select id="tb-timeframe">${tradeOptions(uniq("timeframe"), tradeFilters.timeframe, "All timeframes")}</select></div>
+        <div class="field"><label>Direction</label>
+          <select id="tb-side">
+            <option value="">All</option>
+            <option value="long"${tradeFilters.side === "long" ? " selected" : ""}>LONG</option>
+            <option value="short"${tradeFilters.side === "short" ? " selected" : ""}>SHORT</option>
+          </select></div>
+        <div class="field"><label>Outcome</label>
+          <select id="tb-outcome">
+            <option value="">All</option>
+            <option value="win"${tradeFilters.outcome === "win" ? " selected" : ""}>Winning</option>
+            <option value="loss"${tradeFilters.outcome === "loss" ? " selected" : ""}>Losing</option>
+          </select></div>
+        <div class="field"><label>Exit reason</label>
+          <select id="tb-exit">${tradeOptions(uniq("exit_reason"), tradeFilters.exit_reason, "All reasons")}</select></div>
+        <div class="field"><label>Sort</label>
+          <select id="tb-sort">${sortOpts}</select></div>
+      </div>
+      <div class="tb-count" id="tb-count"></div>
+      <div class="tb-scroll" id="tb-list"></div>
     </section>
 
 
@@ -858,6 +1082,27 @@ function renderResult(r){
 
   const notes = (r.notes || []).map(n => `<p class="note" style="margin:0;border-radius:0">${esc(n)}</p>`).join("");
 
+  const runRecords = r.trade_records || [];
+  const runRows = runRecords.map((t, i) => `<tr data-run-i="${i}">
+      <td class="num muted">${i + 1}</td>
+      <td class="muted">${esc((t.entry_time || "").replace(" UTC", ""))}</td>
+      <td><span class="pill ${t.side > 0 ? "long" : "short"}">${esc(t.direction)}</span></td>
+      <td class="num">${fmtPrice(t.entry_price)}</td>
+      <td class="num">${fmtPrice(t.exit_price)}</td>
+      <td class="num" style="color:${t.r_multiple >= 0 ? "var(--ok)" : "var(--bad)"}">${t.r_multiple >= 0 ? "+" : ""}${Number(t.r_multiple).toFixed(3)}R</td>
+      <td>${esc(t.exit_reason || "-")}</td>
+    </tr>`).join("");
+  const tradesHtml = runRecords.length ? `
+    <div class="trade-browser" id="tester-trades">
+      <h2>Trades <span class="muted">(click any trade to open its candlestick chart)</span></h2>
+      <div class="tb-count">${runRecords.length} trade(s) from this exact run. Chart levels come from the recorded trade rows, not recalculated.</div>
+      <div class="tb-scroll"><table><thead><tr>
+        <th class="num">#</th><th>entry time (UTC)</th><th>dir</th>
+        <th class="num">entry</th><th class="num">exit</th><th class="num">R</th>
+        <th>exit reason</th></tr></thead>
+        <tbody>${runRows}</tbody></table></div>
+    </div>` : "";
+
   document.getElementById("t-result").innerHTML = `
     <div class="kpis">
       ${kpi("Win rate", (r.win_rate*100).toFixed(1) + "%",
@@ -867,8 +1112,12 @@ function renderResult(r){
              "per trade, after costs", expCls)}
       ${kpi("Profit factor", pf, `avg win ${r.avg_win_r.toFixed(2)}R / loss ${r.avg_loss_r.toFixed(2)}R`,
              r.expectancy_r>0?"pos":"neg")}
-      ${kpi("TP / SL ratio", r.tp_sl_ratio.toFixed(2) + " : 1",
-             `${fmtNum(r.avg_stop_distance_pct*100,3)}% avg stop`)}
+      ${kpi("TP / SL ratio",
+             (r.tp_sl_ratio === null || r.tp_sl_ratio === undefined)
+               ? "No fixed TP" : r.tp_sl_ratio.toFixed(2) + " : 1",
+             ((r.tp_sl_ratio === null || r.tp_sl_ratio === undefined)
+               ? "signal-driven exit" : `${fmtNum(r.avg_stop_distance_pct*100,3)}% avg stop`)
+               + (r.indicator_label ? ` · ${r.indicator_label}` : ""))}
       ${kpi("Position size", fmtNum(r.avg_position_notional,0) + " USDT",
              `implied ${r.avg_implied_leverage.toFixed(2)}x (max ${r.max_implied_leverage.toFixed(1)}x)`)}
       ${kpi("Backtest period", `${fmtNum(r.period_days,0)} days`,
@@ -915,9 +1164,18 @@ function renderResult(r){
         <th class="num">Final fund</th><th>Status</th></tr></thead>
       <tbody>${levRows}</tbody>
     </table>
+    ${tradesHtml}
     ${notes}
     <p class="note" style="background:rgba(88,166,255,.06);border-color:rgba(88,166,255,.3);
       color:var(--dim)">${esc(r.disclaimer)}</p>`;
+
+  lastRun = {runId: r.run_id || null, records: runRecords};
+  document.querySelectorAll("#tester-trades tr[data-run-i]").forEach(tr => {
+    tr.addEventListener("click", () => {
+      if (!lastRun.runId) return;
+      openTrade(lastRun.records, Number(tr.dataset.runI), "run", lastRun.runId);
+    });
+  });
 }
 
 // ---------------------------------------------------------- symbol manager
@@ -1076,6 +1334,7 @@ function runBacktest(){
     stop_atr: num("t-stop"),
     take_profit_atr: num("t-tp"),
     max_holding_bars: num("t-hold"),
+    max_daily_loss_r: num("t-daily-loss"),
     fee_bps: num("t-fee"),
     slippage_bps: num("t-slip"),
     atr_n: num("t-atr"),
@@ -1112,9 +1371,650 @@ function runBacktest(){
     .finally(() => { btn.disabled = false; });
 }
 
+// ------------------------------------------------------- trade chart viewer
+
+const tradeFilters = {strategy: "", symbol: "", timeframe: "", side: "",
+  outcome: "", exit_reason: "", sort: "recent"};
+let lastRun = null;
+let tradeView = {list: [], pos: -1, source: "report", runId: null, token: 0, candles: []};
+
+function fmtPrice(v){
+  if (v === null || v === undefined || !isFinite(Number(v))) return "-";
+  const n = Number(v);
+  const abs = Math.abs(n);
+  let d;
+  if (abs >= 1000) d = 2;
+  else if (abs >= 10) d = 3;
+  else if (abs >= 1) d = 4;
+  else d = Math.min(10, Math.max(2, Math.ceil(-Math.log10(abs || 1)) + 3));
+  return n.toLocaleString(undefined, {minimumFractionDigits: d, maximumFractionDigits: d});
+}
+
+function fmtVol(v){
+  if (v === null || v === undefined || !isFinite(Number(v))) return "-";
+  const n = Number(v);
+  if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(2) + "B";
+  if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(2) + "M";
+  if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(2) + "K";
+  return n.toFixed(2);
+}
+
+function filterTrades(list){
+  const f = tradeFilters;
+  const out = list.filter(t => {
+    if (f.strategy && t.strategy !== f.strategy) return false;
+    if (f.symbol && t.symbol !== f.symbol) return false;
+    if (f.timeframe && t.timeframe !== f.timeframe) return false;
+    if (f.side === "long" && !(t.side > 0)) return false;
+    if (f.side === "short" && !(t.side < 0)) return false;
+    if (f.outcome === "win" && !t.is_win) return false;
+    if (f.outcome === "loss" && !t.is_loss) return false;
+    if (f.exit_reason && t.exit_reason !== f.exit_reason) return false;
+    return true;
+  });
+  const num = v => (v === null || v === undefined || !isFinite(Number(v))) ? 0 : Number(v);
+  const sorters = {
+    recent: (a, b) => num(b.entry_ts) - num(a.entry_ts),
+    winners: (a, b) => (num(b.realized_pnl) - num(a.realized_pnl)) || (num(b.r_multiple) - num(a.r_multiple)),
+    losers: (a, b) => (num(a.realized_pnl) - num(b.realized_pnl)) || (num(a.r_multiple) - num(b.r_multiple)),
+    r_high: (a, b) => num(b.r_multiple) - num(a.r_multiple),
+    r_low: (a, b) => num(a.r_multiple) - num(b.r_multiple),
+  };
+  out.sort(sorters[f.sort] || sorters.recent);
+  return out;
+}
+
+function renderTradeBrowser(){
+  const listEl = document.getElementById("tb-list");
+  const countEl = document.getElementById("tb-count");
+  if (!listEl) return;
+  const all = (lastState && lastState.trade_history) || [];
+  const rows = filterTrades(all);
+  tradeView.history = rows;
+  if (countEl) countEl.textContent = all.length
+    ? `${rows.length} of ${all.length} persisted trade(s) shown.` : "";
+  if (!all.length){
+    listEl.innerHTML = '<div class="tb-empty">No persisted validation trades yet. Run <code>bot validate</code> to generate report trades, or run a backtest in the tester above and click a trade there.</div>';
+    return;
+  }
+  if (!rows.length){
+    listEl.innerHTML = '<div class="tb-empty">No trades match these filters.</div>';
+    return;
+  }
+  const body = rows.map((t, i) => `<tr data-trade-i="${i}">
+    <td class="muted">${esc((t.entry_time || "").replace(" UTC", ""))}</td>
+    <td>${esc(t.symbol)}</td>
+    <td>${esc(t.timeframe)}</td>
+    <td>${esc(t.strategy)}</td>
+    <td><span class="pill ${t.side > 0 ? "long" : "short"}">${esc(t.direction)}</span></td>
+    <td class="num">${fmtPrice(t.entry_price)}</td>
+    <td class="num">${fmtPrice(t.exit_price)}</td>
+    <td class="num" style="color:${t.r_multiple >= 0 ? "var(--ok)" : "var(--bad)"}">${t.r_multiple >= 0 ? "+" : ""}${Number(t.r_multiple).toFixed(3)}R</td>
+    <td>${esc(t.exit_reason || "-")}</td>
+    <td class="muted">${esc(t.report || "")}</td>
+  </tr>`).join("");
+  listEl.innerHTML = `<table><thead><tr>
+    <th>entry time (UTC)</th><th>symbol</th><th>tf</th><th>strategy</th><th>dir</th>
+    <th class="num">entry</th><th class="num">exit</th><th class="num">R</th>
+    <th>exit reason</th><th>report</th></tr></thead><tbody>${body}</tbody></table>`;
+  listEl.querySelectorAll("tr[data-trade-i]").forEach(tr => {
+    tr.addEventListener("click", () => {
+      openTrade(rows, Number(tr.dataset.tradeI), "report", null);
+    });
+  });
+}
+
+function openTrade(list, pos, source, runId){
+  tradeView = {list: list || [], pos: pos, source: source,
+    runId: runId || null, token: (tradeView.token || 0) + 1,
+    candles: [], history: tradeView.history || []};
+  const modal = document.getElementById("trade-modal");
+  if (!modal) return;
+  modal.hidden = false;
+  document.body.style.overflow = "hidden";
+  showTrade(pos);
+}
+
+function closeTrade(){
+  const modal = document.getElementById("trade-modal");
+  if (modal) modal.hidden = true;
+  document.body.style.overflow = "";
+  tradeView.token = (tradeView.token || 0) + 1;
+  tradeView.pos = -1;
+}
+
+function showTrade(pos){
+  const list = tradeView.list || [];
+  if (!list.length) return;
+  pos = Math.max(0, Math.min(list.length - 1, pos));
+  tradeView.pos = pos;
+  const rec = list[pos];
+  const token = tradeView.token = (tradeView.token || 0) + 1;
+  const title = document.getElementById("tm-title");
+  const pillEl = document.getElementById("tm-pill");
+  const prev = document.getElementById("tm-prev");
+  const next = document.getElementById("tm-next");
+  const body = document.getElementById("tm-body");
+  if (title) title.textContent = `${rec.symbol} ${rec.timeframe} — trade ${pos + 1} of ${list.length}`;
+  if (pillEl) pillEl.innerHTML = `<span class="pill ${rec.side > 0 ? "long" : "short"}">${esc(rec.direction || (rec.side > 0 ? "LONG" : "SHORT"))}</span>`;
+  if (prev) prev.disabled = pos <= 0;
+  if (next) next.disabled = pos >= list.length - 1;
+  if (body) body.innerHTML = '<div class="trade-chart-status">Loading actual candles and recorded levels…</div>';
+  const payload = {source: tradeView.source, trade_index: Number(rec.index), context_bars: 20};
+  if (tradeView.source === "run") payload.run_id = tradeView.runId;
+  else payload.report = rec.report;
+  post("/api/trade-chart", payload)
+    .then(data => {
+      if (token !== tradeView.token) return;
+      renderTradeModal(data, pos, list.length);
+    })
+    .catch(err => {
+      if (token !== tradeView.token) return;
+      if (body) body.innerHTML = `<div class="trade-chart-status" style="color:var(--bad)">${esc(err.message)}</div>`;
+    });
+}
+
+function detailRow(k, v){
+  return `<div class="detail-row"><span class="dk">${esc(k)}</span><span class="dv">${v}</span></div>`;
+}
+
+function fmtCost(r, amt){
+  if (r === null || r === undefined || !isFinite(Number(r))) return '<span class="muted">not recorded</span>';
+  const rText = Number(r).toFixed(4) + "R";
+  if (amt === null || amt === undefined || !isFinite(Number(amt))) return rText;
+  return `${rText} (${fmtNum(amt, 4)})`;
+}
+
+function finiteNum(v){
+  if (v === null || v === undefined || v === "" || typeof v === "boolean") return null;
+  const n = Number(v);
+  return isFinite(n) ? n : null;
+}
+
+function tradeDetailsHtml(t, data){
+  const entryPx = finiteNum(t.entry_price);
+  const stopPx = finiteNum(t.initial_stop);
+  const targetPx = finiteNum(t.initial_target);
+  const hasTarget = t.has_fixed_target !== false && targetPx !== null;
+  const rr = (hasTarget && entryPx !== null && stopPx !== null)
+    ? Math.abs(targetPx - entryPx) / Math.max(Math.abs(entryPx - stopPx), 1e-12)
+    : null;
+  const rCls = t.r_multiple >= 0 ? "var(--ok)" : "var(--bad)";
+  const sign = t.r_multiple >= 0 ? "+" : "";
+  const norm = !!t.normalized_sizing;
+  const pnlText = norm
+    ? `${t.realized_pnl >= 0 ? "+" : ""}${fmtNum(t.realized_pnl, 3)}R (per 1R)`
+    : `${t.realized_pnl >= 0 ? "+" : ""}${fmtNum(t.realized_pnl, 2)} USDT`;
+  const ov = data.overlays || null;
+  const emergencyStrategy = !hasTarget || t.strategy === "15_min_trade" || t.strategy === "15 Min Trade";
+  const rows = [];
+  rows.push(detailRow("Market / pair", `${esc(t.market)} · ${esc(t.symbol)}`));
+  rows.push(detailRow("Timeframe", esc(t.timeframe)));
+  rows.push(detailRow("Strategy", esc(t.strategy)));
+  rows.push(detailRow("Configuration", esc(t.params_text || "default") || "default"));
+  if (ov){
+    const label = ov.indicator_label || "BX Trender Approximation";
+    rows.push(detailRow("Indicator", `${esc(label)} <span class="pill approx">approximation</span>`));
+  }
+  rows.push(detailRow("Direction", `<span class="pill ${t.side > 0 ? "long" : "short"}">${esc(t.direction)}</span>`));
+  rows.push(detailRow("Entry time", esc(t.entry_time)));
+  rows.push(detailRow("Entry price", fmtPrice(t.entry_price)));
+  rows.push(detailRow(emergencyStrategy ? "Emergency stop loss (risk control)" : "Initial stop loss",
+    fmtPrice(t.initial_stop)));
+  rows.push(detailRow("Initial take profit", hasTarget
+    ? fmtPrice(t.initial_target)
+    : "None — original strategy exits on opposing BX signal"));
+  rows.push(detailRow("Initial risk / reward", hasTarget
+    ? `${rr.toFixed(2)} : 1`
+    : "No fixed TP (unbounded; signal-driven exit)"));
+  rows.push(detailRow("Exit time", esc(t.exit_time)));
+  rows.push(detailRow("Exit price", fmtPrice(t.exit_price)));
+  rows.push(detailRow("Exit reason", esc(t.exit_reason || "-")));
+  rows.push(detailRow("Holding duration", esc(fmtDuration(t.holding_hours, t.bars_held))));
+  rows.push(detailRow("Position size", norm
+    ? `${fmtNum(t.position_size, 6)} units per 1R`
+    : `${fmtNum(t.position_size, 6)} units`));
+  rows.push(detailRow("Position notional", norm
+    ? `${fmtNum(t.position_notional, 4)} per 1R`
+    : `${fmtNum(t.position_notional, 2)} USDT`));
+  rows.push(detailRow("Risk amount", norm ? "1R (normalized)" : `${fmtNum(t.risk_amount, 2)} USDT`));
+  rows.push(detailRow("Realized PnL", `<span style="color:${rCls}">${pnlText}</span>`));
+  rows.push(detailRow("R-multiple", `<strong style="color:${rCls}">${sign}${Number(t.r_multiple).toFixed(3)}R</strong> (gross ${Number(t.gross_r).toFixed(3)}R)`));
+  rows.push(detailRow("Fee cost", fmtCost(t.fees_r, norm ? null : t.fees_amount)));
+  rows.push(detailRow("Slippage cost", fmtCost(t.slippage_r, norm ? null : t.slippage_amount)));
+  rows.push(detailRow("Funding cost", fmtCost(t.funding_r, norm ? null : t.funding_amount)));
+  rows.push(detailRow("Stop changes", t.trailing_used
+    ? `${t.stop_changes} (trailing/breakeven used)` : `${t.stop_changes || 0}`));
+  rows.push(detailRow("Target changes", hasTarget ? `${t.target_changes || 0}` : "0 (no fixed target)"));
+  rows.push(detailRow("Same-candle SL & TP", !hasTarget
+    ? "Not applicable (no fixed TP)"
+    : (t.both_levels_touched ? "Yes — stop-first rule applied" : "No")));
+  rows.push(detailRow("Gap-through exit", t.exit_gap
+    ? "Yes — filled at bar open" : "No"));
+  if (ov){
+    const candles = data.candles || [];
+    const pb = finiteNum(ov.pullback_index);
+    const cf = finiteNum(ov.confirmation_index);
+    const pbCandle = pb !== null ? candles[pb] : null;
+    const cfCandle = cf !== null ? candles[cf] : null;
+    const sideLong = (ov.pullback_side || "long") === "long";
+    rows.push(detailRow("EMA 89 pullback candle", pbCandle
+      ? `${esc(pbCandle.time)} (${sideLong ? "low touched EMA 89" : "high touched EMA 89"})`
+      : "not found inside chart window"));
+    rows.push(detailRow("Entry confirmation candle", cfCandle
+      ? `${esc(cfCandle.time)} (close ${sideLong ? ">" : "<"} EMA ${sideLong ? "200" : "21"})`
+      : "-"));
+    const c = ov.entry_conditions || {};
+    const check = (ok, text) => `<span style="color:${ok ? "var(--ok)" : "var(--bad)"}">${ok ? "✓" : "✗"} ${esc(text)}</span>`;
+    const conds = [
+      check(sideLong ? c.bull_align : c.bear_align, sideLong ? "EMA 21>89>200" : "EMA 200>89>21"),
+      check(sideLong ? c.bx_bull_signal : c.bx_bear_signal, sideLong ? "BX bullish signal" : "BX bearish signal"),
+      check(sideLong ? c.trend_green : c.trend_red, sideLong ? "trend green & >0" : "trend red & <0"),
+      check(sideLong ? c.close_above_ema200 : c.close_below_ema21, sideLong ? "close > EMA 200" : "close < EMA 21"),
+    ];
+    rows.push(detailRow("Confirmation checks", `<div style="display:grid;gap:2px">${conds.join("")}</div>`));
+  }
+  if (t.fold !== null && t.fold !== undefined && t.fold !== ""){
+    rows.push(detailRow("Walk-forward fold", esc(t.fold)));
+  }
+  if (t.regime) rows.push(detailRow("Regime", esc(t.regime)));
+  rows.push(detailRow("Source", data.source === "run"
+    ? "Current tester run (exact trade row)"
+    : `Validation report ${esc(data.report || t.report || "")}`));
+  let html = `<div class="detail-grid">${rows.join("")}</div>`;
+  if (norm){
+    html += '<p class="detail-note">This validation report stores R-multiples without account equity. Position size, risk and PnL are therefore expressed per 1R (risk amount = 1R), not for a specific account balance.</p>';
+  }
+  if (ov){
+    html += `<p class="detail-note">${esc(ov.provenance || "BX Trender Approximation: not a verified bar-for-bar reproduction of TradingView.")}</p>`;
+  }
+  if (!hasTarget){
+    html += '<p class="detail-note">The original 15 Min Trade strategy has no fixed take-profit. The emergency stop and maximum holding period are separate risk controls, not the original exit rule. The recorded exit reason above is the actual engine exit (an opposing BX signal fills at the next bar open).</p>';
+  }
+  if (!t.has_stop_path){
+    html += '<p class="detail-note">This trade record has no persisted stop path (older report format). Only the initial SL/TP recorded in the trade row are shown; trailing movements were not stored.</p>';
+  }
+  if (t.both_levels_touched){
+    html += '<p class="detail-note">Both the stop and target were inside this exit candle range. The engine applies the stop-first rule unless target-first priority is configured; the recorded exit reflects the engine rule.</p>';
+  }
+  if (t.exit_gap){
+    html += '<p class="detail-note">Price gapped through the exit level; the fill is recorded at the candle open (pessimistic gap handling), not at the level price.</p>';
+  }
+  return html;
+}
+
+function tradeSvg(data){
+  const t = data.trade;
+  const candles = data.candles || [];
+  const n = candles.length;
+  if (!n) return '<div class="trade-chart-status">No candles available for this trade window.</div>';
+  const W = 1000, H = 460, L = 10, R = 88, T = 18, B = 30;
+  const plotW = W - L - R, plotH = H - T - B;
+  const entryI = Math.max(0, Math.min(n - 1, Number(data.entry_index)));
+  const exitI = Math.max(0, Math.min(n - 1, Number(data.exit_index)));
+  const signalI = Math.max(0, Math.min(n - 1, Number(data.signal_index)));
+  const stopPath = Array.isArray(t.stop_path) ? t.stop_path : [];
+  const targetPath = Array.isArray(t.target_path) ? t.target_path : [];
+  const ov = data.overlays || null;
+  const noFixedTarget = t.has_fixed_target === false || finiteNum(t.initial_target) === null;
+  const baseLevels = [];
+  for (const c of candles){ baseLevels.push(c.high, c.low); }
+  for (const v of [t.entry_price, t.exit_price, t.final_stop]){
+    const num = finiteNum(v);
+    if (num !== null) baseLevels.push(num);
+  }
+  for (const p of stopPath){ const num = finiteNum(p.price); if (num !== null) baseLevels.push(num); }
+  for (const p of targetPath){ const num = finiteNum(p.price); if (num !== null) baseLevels.push(num); }
+  let baseMin = Infinity, baseMax = -Infinity;
+  for (const v of baseLevels){
+    if (v < baseMin) baseMin = v;
+    if (v > baseMax) baseMax = v;
+  }
+  if (!isFinite(baseMin) || !isFinite(baseMax) || baseMax <= baseMin){
+    baseMin = (isFinite(baseMax) ? baseMax : 0) - 1;
+    baseMax = baseMin + 2;
+  }
+  let fullMin = baseMin, fullMax = baseMax;
+  for (const v of [t.initial_stop, t.initial_target]){
+    const num = finiteNum(v);
+    if (num !== null){
+      if (num < fullMin) fullMin = num;
+      if (num > fullMax) fullMax = num;
+    }
+  }
+  // A far-away take-profit (common with trailing strategies) must not squash
+  // the candles into a flat line; mark it off-scale instead of rescaling.
+  const baseSpan = baseMax - baseMin;
+  const keepFull = (fullMax - fullMin) <= baseSpan * 2.5;
+  let pmin = keepFull ? fullMin : baseMin;
+  let pmax = keepFull ? fullMax : baseMax;
+  const pad = (pmax - pmin) * 0.07;
+  pmin -= pad; pmax += pad;
+  const step = plotW / n;
+  const x = i => L + (i + 0.5) * step;
+  const y = p => T + (pmax - p) / (pmax - pmin) * plotH;
+  const tsIndex = new Map(candles.map((c, i) => [Number(c.ts), i]));
+  const idxForTs = ts => {
+    const tsN = Number(ts);
+    if (tsIndex.has(tsN)) return tsIndex.get(tsN);
+    let best = 0, bestD = Infinity;
+    for (let i = 0; i < n; i++){
+      const d = Math.abs(Number(candles[i].ts) - tsN);
+      if (d < bestD){ bestD = d; best = i; }
+    }
+    return best;
+  };
+  const parts = [];
+  const winX0 = Math.max(L, x(entryI) - step / 2);
+  const winX1 = Math.min(W - R, x(exitI) + step / 2);
+  parts.push(`<rect x="${winX0.toFixed(1)}" y="${T}" width="${Math.max(0, winX1 - winX0).toFixed(1)}" height="${plotH}" fill="rgba(88,166,255,.08)"/>`);
+  const pullbackI = ov ? finiteNum(ov.pullback_index) : null;
+  const confirmI = ov ? finiteNum(ov.confirmation_index) : null;
+  const band = (idx, fill, stroke, label) => {
+    if (idx === null || idx < 0 || idx >= n) return;
+    const x0 = Math.max(L, x(idx) - step / 2);
+    const x1 = Math.min(W - R, x(idx) + step / 2);
+    parts.push(`<rect x="${x0.toFixed(1)}" y="${T}" width="${Math.max(2, x1 - x0).toFixed(1)}" height="${plotH}" fill="${fill}" stroke="${stroke}" stroke-width="1" stroke-dasharray="3 3"/>`);
+    const anchor = idx > n * 0.8 ? "end" : "start";
+    const tx = anchor === "end" ? x(idx) - 4 : x(idx) + 4;
+    parts.push(`<text x="${tx.toFixed(1)}" y="${T + 12}" fill="${stroke}" font-size="10" font-weight="700" text-anchor="${anchor}" stroke="#0e1116" stroke-width="3" paint-order="stroke">${esc(label)}</text>`);
+  };
+  band(pullbackI, "rgba(210,153,34,.16)", "var(--warn)", "EMA89 pullback");
+  band(confirmI, "rgba(88,166,255,.18)", "var(--accent)", "confirmation candle");
+  for (let g = 0; g <= 4; g++){
+    const p = pmin + (pmax - pmin) * (g / 4);
+    const yy = y(p);
+    parts.push(`<line x1="${L}" y1="${yy.toFixed(1)}" x2="${W - R}" y2="${yy.toFixed(1)}" stroke="var(--line)" stroke-dasharray="2 6" opacity=".45"/>`);
+    parts.push(`<text x="${W - R + 6}" y="${(yy + 4).toFixed(1)}" fill="var(--dim)" font-size="11" font-family="ui-monospace,monospace">${fmtPrice(p)}</text>`);
+  }
+  const ticks = [...new Set([0, Math.round((n - 1) / 4), Math.round((n - 1) / 2),
+    Math.round(3 * (n - 1) / 4), n - 1])];
+  for (const i of ticks){
+    const c = candles[i];
+    if (!c) continue;
+    const label = (c.time || "").replace(" UTC", "");
+    const short = label.length > 10 && !label.endsWith("00:00") ? label.slice(5, 16) : label.slice(0, 10);
+    const anchor = i === 0 ? "start" : (i === n - 1 ? "end" : "middle");
+    parts.push(`<text x="${x(i).toFixed(1)}" y="${H - 8}" fill="var(--dim)" font-size="10.5" font-family="ui-monospace,monospace" text-anchor="${anchor}">${esc(short)}</text>`);
+  }
+  if (signalI !== entryI && signalI >= 0 && signalI < n && !ov){
+    const sx = x(signalI);
+    parts.push(`<line x1="${sx.toFixed(1)}" y1="${T}" x2="${sx.toFixed(1)}" y2="${T + plotH}" stroke="var(--dim)" stroke-dasharray="3 4" opacity=".55"/>`);
+    parts.push(`<text x="${sx.toFixed(1)}" y="${T + 12}" fill="var(--dim)" font-size="10" text-anchor="middle">signal bar</text>`);
+  }
+  for (let i = 0; i < n; i++){
+    const c = candles[i];
+    const up = c.close >= c.open;
+    const col = up ? "var(--ok)" : "var(--bad)";
+    const cx = x(i);
+    const yh = y(c.high), yl = y(c.low);
+    const yo = y(c.open), yc = y(c.close);
+    const bodyTop = Math.min(yo, yc);
+    const bodyH = Math.max(1, Math.abs(yo - yc));
+    const bw = Math.max(1, step * 0.62);
+    parts.push(`<line x1="${cx.toFixed(1)}" y1="${yh.toFixed(1)}" x2="${cx.toFixed(1)}" y2="${yl.toFixed(1)}" stroke="${col}" stroke-width="1"/>`);
+    parts.push(`<rect x="${(cx - bw / 2).toFixed(1)}" y="${bodyTop.toFixed(1)}" width="${bw.toFixed(1)}" height="${bodyH.toFixed(1)}" fill="${col}" opacity=".9"/>`);
+  }
+  if (ov){
+    const seriesPath = (vals, color, width, opacity) => {
+      if (!Array.isArray(vals)) return;
+      const m = Math.min(vals.length, n);
+      let d = "", pen = false;
+      for (let i = 0; i < m; i++){
+        const v = finiteNum(vals[i]);
+        if (v === null){ pen = false; continue; }
+        d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+        pen = true;
+      }
+      if (d) parts.push(`<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" opacity="${opacity || ".9"}"/>`);
+    };
+    seriesPath(ov.ema_fast, "#58a6ff", 1.6, ".9");
+    seriesPath(ov.ema_mid, "#d29922", 1.7, ".95");
+    seriesPath(ov.ema_slow, "#bc8cff", 1.7, ".9");
+  }
+  const stepPath = (points, color) => {
+    if (!points || points.length < 2) return;
+    const mapped = points.map(p => ({i: idxForTs(p.ts), p: finiteNum(p.price)}))
+      .filter(p => p.p !== null);
+    if (mapped.length < 2) return;
+    let d = `M${x(mapped[0].i).toFixed(1)},${y(mapped[0].p).toFixed(1)}`;
+    for (let k = 1; k < mapped.length; k++){
+      const px = x(mapped[k].i).toFixed(1);
+      d += ` L${px},${y(mapped[k - 1].p).toFixed(1)} L${px},${y(mapped[k].p).toFixed(1)}`;
+    }
+    const last = mapped[mapped.length - 1];
+    d += ` L${x(exitI).toFixed(1)},${y(last.p).toFixed(1)}`;
+    parts.push(`<path d="${d}" fill="none" stroke="${color}" stroke-width="1.8"/>`);
+    for (let k = 1; k < mapped.length; k++){
+      parts.push(`<circle cx="${x(mapped[k].i).toFixed(1)}" cy="${y(mapped[k].p).toFixed(1)}" r="3" fill="${color}" stroke="#0e1116" stroke-width="1"/>`);
+    }
+  };
+  stepPath(targetPath, "#2dd4bf");
+  stepPath(stopPath, "#ff9f43");
+  const offScale = [];
+  const hline = (price, color, dash, label) => {
+    const p = finiteNum(price);
+    if (p === null) return;
+    if (p > pmax || p < pmin){
+      offScale.push({label: label, price: p, color: color, above: p > pmax});
+      return;
+    }
+    const yy = y(p);
+    parts.push(`<line x1="${L}" y1="${yy.toFixed(1)}" x2="${W - R}" y2="${yy.toFixed(1)}" stroke="${color}" stroke-width="1.3" stroke-dasharray="${dash}" opacity=".9"/>`);
+    parts.push(`<text x="${L + 4}" y="${(yy - 4).toFixed(1)}" fill="${color}" font-size="10.5" font-weight="700" stroke="#0e1116" stroke-width="3" paint-order="stroke">${esc(label)} ${fmtPrice(price)}</text>`);
+  };
+  const stopLabel = noFixedTarget ? "Emergency SL" : "SL";
+  hline(t.initial_stop, "var(--bad)", "6 4", stopLabel);
+  if (!noFixedTarget) hline(t.initial_target, "var(--ok)", "6 4", "TP");
+  hline(t.entry_price, "var(--accent)", "2 4", "ENTRY");
+  hline(t.exit_price, "var(--warn)", "2 4", "EXIT");
+  const ex0 = Math.max(L, x(exitI) - step / 2);
+  const ex1 = Math.min(W - R, x(exitI) + step / 2);
+  parts.push(`<rect x="${ex0.toFixed(1)}" y="${T}" width="${Math.max(2, ex1 - ex0).toFixed(1)}" height="${plotH}" fill="rgba(210,153,34,.10)" stroke="var(--warn)" stroke-width="1" stroke-dasharray="3 3"/>`);
+  const mark = (i, price, color, label, below) => {
+    const p = finiteNum(price);
+    if (p === null) return;
+    const mx = x(i), my = y(p);
+    parts.push(`<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="5" fill="${color}" stroke="#0e1116" stroke-width="1.5"/>`);
+    const anchor = i > n * 0.75 ? "end" : "start";
+    const dx = anchor === "end" ? -8 : 8;
+    const ty = below ? my + 16 : my - 9;
+    parts.push(`<text x="${(mx + dx).toFixed(1)}" y="${ty.toFixed(1)}" fill="${color}" font-size="11.5" font-weight="700" text-anchor="${anchor}" stroke="#0e1116" stroke-width="3" paint-order="stroke">${esc(label)}</text>`);
+  };
+  mark(entryI, t.entry_price, "var(--accent)", "ENTRY " + fmtPrice(t.entry_price), false);
+  const exitTag = t.exit_reason ? `${t.exit_reason} ` : "";
+  mark(exitI, t.exit_price, "var(--warn)", `EXIT ${exitTag}${fmtPrice(t.exit_price)}`, true);
+  if (noFixedTarget){
+    parts.push(`<text x="${W - R - 4}" y="${T + 14}" fill="var(--dim)" font-size="10.5" font-weight="700" text-anchor="end" stroke="#0e1116" stroke-width="3" paint-order="stroke">No fixed TP — exit on opposing BX signal</text>`);
+  }
+  const offTop = offScale.filter(o => o.above);
+  const offBot = offScale.filter(o => !o.above);
+  offTop.forEach((o, k) => {
+    parts.push(`<text x="${W - R - 4}" y="${T + 30 + k * 14}" fill="${o.color}" font-size="10.5" font-weight="700" text-anchor="end" stroke="#0e1116" stroke-width="3" paint-order="stroke">${esc(o.label)} ${fmtPrice(o.price)} above range</text>`);
+  });
+  offBot.forEach((o, k) => {
+    parts.push(`<text x="${W - R - 4}" y="${T + plotH - 6 - k * 14}" fill="${o.color}" font-size="10.5" font-weight="700" text-anchor="end" stroke="#0e1116" stroke-width="3" paint-order="stroke">${esc(o.label)} ${fmtPrice(o.price)} below range</text>`);
+  });
+  for (let i = 0; i < n; i++){
+    const hx = x(i) - step / 2;
+    parts.push(`<rect x="${hx.toFixed(2)}" y="${T}" width="${step.toFixed(2)}" height="${plotH}" fill="transparent" class="tc-hit" data-i="${i}"/>`);
+  }
+  parts.push(`<line id="tc-cross" x1="0" y1="${T}" x2="0" y2="${T + plotH}" stroke="var(--dim)" stroke-dasharray="3 3" opacity="0"/>`);
+  let bxHtml = "";
+  if (ov && ov.bx){
+    bxHtml = bxPanel(ov, n, pullbackI, confirmI);
+  }
+  return `<div class="trade-chart-wrap">
+    <svg id="tc-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${parts.join("")}</svg>
+    <div class="trade-chart-tip" id="tc-tip"></div>
+  </div>${bxHtml}`;
+}
+
+function bxPanel(ov, n, pullbackI, confirmI){
+  const bx = ov.bx || {};
+  const W = 1000, H = 160, L = 10, R = 88, T = 12, B = 24;
+  const plotW = W - L - R, plotH = H - T - B;
+  const step = plotW / Math.max(1, n);
+  const x = i => L + (i + 0.5) * step;
+  const series = {
+    short: Array.isArray(bx.short) ? bx.short : [],
+    trend: Array.isArray(bx.trend) ? bx.trend : [],
+    signal: Array.isArray(bx.signal) ? bx.signal : [],
+  };
+  const vals = [0];
+  for (const arr of Object.values(series)){
+    for (const v of arr){ const num = finiteNum(v); if (num !== null) vals.push(num); }
+  }
+  let min = Math.min(...vals), max = Math.max(...vals);
+  if (!isFinite(min) || !isFinite(max) || max <= min){ min = -1; max = 1; }
+  const pad = (max - min) * 0.12;
+  min -= pad; max += pad;
+  const y = v => T + (max - v) / (max - min) * plotH;
+  const parts = [];
+  for (const g of [min, 0, max]){
+    const yy = y(g);
+    const zero = g === 0;
+    parts.push(`<line x1="${L}" y1="${yy.toFixed(1)}" x2="${W - R}" y2="${yy.toFixed(1)}" stroke="${zero ? "var(--dim)" : "var(--line)"}" stroke-dasharray="${zero ? "5 4" : "2 6"}" opacity="${zero ? ".85" : ".45"}"/>`);
+    parts.push(`<text x="${W - R + 6}" y="${(yy + 4).toFixed(1)}" fill="var(--dim)" font-size="10.5" font-family="ui-monospace,monospace">${g.toFixed(1)}</text>`);
+  }
+  const markBand = (idx, color, label) => {
+    if (idx === null || idx < 0 || idx >= n) return;
+    const cx = x(idx);
+    parts.push(`<line x1="${cx.toFixed(1)}" y1="${T}" x2="${cx.toFixed(1)}" y2="${T + plotH}" stroke="${color}" stroke-dasharray="3 4" opacity=".55"/>`);
+  };
+  markBand(pullbackI, "var(--warn)", "pullback");
+  markBand(confirmI, "var(--accent)", "confirmation");
+  const line = (arr, color, width, opacity) => {
+    let d = "", pen = false;
+    const m = Math.min(arr.length, n);
+    for (let i = 0; i < m; i++){
+      const v = finiteNum(arr[i]);
+      if (v === null){ pen = false; continue; }
+      d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+      pen = true;
+    }
+    if (d) parts.push(`<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" opacity="${opacity}"/>`);
+  };
+  line(series.short, "var(--accent)", 1, ".55");
+  // Trend line: colour each segment by its recorded green/red state.
+  const trend = series.trend;
+  const tg = Array.isArray(bx.trend_green) ? bx.trend_green : [];
+  const tr = Array.isArray(bx.trend_red) ? bx.trend_red : [];
+  for (let i = 1; i < Math.min(trend.length, n); i++){
+    const a = finiteNum(trend[i - 1]), b = finiteNum(trend[i]);
+    if (a === null || b === null) continue;
+    const col = tg[i] ? "var(--ok)" : (tr[i] ? "var(--bad)" : "var(--dim)");
+    parts.push(`<line x1="${x(i - 1).toFixed(1)}" y1="${y(a).toFixed(1)}" x2="${x(i).toFixed(1)}" y2="${y(b).toFixed(1)}" stroke="${col}" stroke-width="1.7"/>`);
+  }
+  line(series.signal, "#f0f6fc", 1.6, ".95");
+  const bull = Array.isArray(bx.bull_signal) ? bx.bull_signal : [];
+  const bear = Array.isArray(bx.bear_signal) ? bx.bear_signal : [];
+  for (let i = 0; i < Math.min(series.signal.length, n); i++){
+    const v = finiteNum(series.signal[i]);
+    if (v === null) continue;
+    const cy = y(v), cx = x(i);
+    if (bull[i]){
+      parts.push(`<path d="M${cx.toFixed(1)},${(cy - 7).toFixed(1)} l4,8 l-8,0 z" fill="var(--ok)" stroke="#0e1116" stroke-width=".8"/>`);
+    } else if (bear[i]){
+      parts.push(`<path d="M${cx.toFixed(1)},${(cy + 7).toFixed(1)} l4,-8 l-8,0 z" fill="var(--bad)" stroke="#0e1116" stroke-width=".8"/>`);
+    }
+  }
+  const label = ov.indicator_label || "BX Trender Approximation";
+  const title = `<div class="bx-panel-title"><strong>${esc(label)}</strong> — short oscillator (blue), trend line (green/red vs zero), T3 signal (white), bull/bear shift markers (▲/▼). <span class="muted">Not a verified TradingView reproduction.</span></div>`;
+  const svg = `<svg class="bx-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${parts.join("")}</svg>`;
+  return title + svg;
+}
+
+function wireTradeChartHover(){
+  const svg = document.getElementById("tc-chart");
+  const tip = document.getElementById("tc-tip");
+  const cross = document.getElementById("tc-cross");
+  if (!svg || !tip) return;
+  const hits = [...svg.querySelectorAll(".tc-hit")];
+  if (!hits.length) return;
+  const vb = svg.viewBox.baseVal;
+  const vbW = (vb && vb.width) || 1000;
+  const show = (hit) => {
+    const i = Number(hit.dataset.i);
+    const c = tradeView.candles && tradeView.candles[i];
+    if (!c) return;
+    const cx = Number(hit.getAttribute("x")) + Number(hit.getAttribute("width")) / 2;
+    if (cross){ cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.setAttribute("opacity", "1"); }
+    const rect = svg.getBoundingClientRect();
+    const px = (cx / vbW) * rect.width;
+    tip.innerHTML = `<div><strong>${esc(c.time)}</strong></div>
+      <div>O ${fmtPrice(c.open)} H ${fmtPrice(c.high)}</div>
+      <div>L ${fmtPrice(c.low)} C ${fmtPrice(c.close)}</div>
+      <div class="muted">vol ${fmtVol(c.volume)}</div>`;
+    tip.style.left = Math.max(95, Math.min(rect.width - 95, px)) + "px";
+    tip.style.top = "10px";
+    tip.classList.add("on");
+  };
+  const hide = () => {
+    tip.classList.remove("on");
+    if (cross) cross.setAttribute("opacity", "0");
+  };
+  hits.forEach(hit => {
+    hit.addEventListener("mouseenter", () => show(hit));
+    hit.addEventListener("mousemove", () => show(hit));
+  });
+  svg.addEventListener("mouseleave", hide);
+}
+
+function renderTradeModal(data, pos, total){
+  const body = document.getElementById("tm-body");
+  if (!body) return;
+  tradeView.candles = data.candles || [];
+  const t = data.trade;
+  const chart = tradeSvg(data);
+  const details = tradeDetailsHtml(t, data);
+  const hasTarget = t.has_fixed_target !== false && finiteNum(t.initial_target) !== null;
+  const ov = data.overlays || null;
+  const legend = [
+    '<span><i style="background:var(--accent)"></i>Entry</span>',
+    '<span><i style="background:var(--warn)"></i>Exit</span>',
+    `<span><i style="background:var(--bad)"></i>${hasTarget ? "Initial SL" : "Emergency SL"}</span>`,
+    hasTarget ? '<span><i style="background:var(--ok)"></i>Initial TP</span>' : "",
+    '<span><i style="background:#ff9f43"></i>Trailing stop path</span>',
+    '<span><i style="background:#2dd4bf"></i>Target changes</span>',
+    '<span><i style="background:rgba(88,166,255,.35)"></i>Held candles</span>',
+    ov ? '<span><i style="background:#58a6ff"></i>EMA 21</span>' : "",
+    ov ? '<span><i style="background:#d29922"></i>EMA 89</span>' : "",
+    ov ? '<span><i style="background:#bc8cff"></i>EMA 200</span>' : "",
+    ov ? '<span><i style="background:var(--warn)"></i>EMA 89 pullback</span>' : "",
+    ov ? '<span><i style="background:var(--accent)"></i>Confirmation candle</span>' : "",
+  ].filter(Boolean).join("");
+  body.innerHTML = `<div class="trade-layout">
+    <div class="trade-chart-panel">
+      ${chart}
+      <div class="trade-legend">${legend}</div>
+    </div>
+    <div class="trade-details-panel">${details}</div>
+  </div>`;
+  wireTradeChartHover();
+}
+
+function wireModalControls(){
+  const modal = document.getElementById("trade-modal");
+  const close = document.getElementById("tm-close");
+  const prev = document.getElementById("tm-prev");
+  const next = document.getElementById("tm-next");
+  if (close) close.addEventListener("click", closeTrade);
+  if (prev) prev.addEventListener("click", () => showTrade(tradeView.pos - 1));
+  if (next) next.addEventListener("click", () => showTrade(tradeView.pos + 1));
+  if (modal) modal.addEventListener("click", ev => { if (ev.target === modal) closeTrade(); });
+  document.addEventListener("keydown", ev => {
+    if (!modal || modal.hidden) return;
+    if (ev.key === "Escape") closeTrade();
+    else if (ev.key === "ArrowLeft") showTrade(tradeView.pos - 1);
+    else if (ev.key === "ArrowRight") showTrade(tradeView.pos + 1);
+  });
+}
+
 window.addEventListener("DOMContentLoaded", () => {
   // render() calls wireEvents(), so listeners are attached there and survive
   // every subsequent re-render (the download poller re-renders).
+  wireModalControls();
   render(JSON.parse(document.getElementById("initial-state").textContent));
 });
 </script>

@@ -15,6 +15,7 @@ from typing import Any
 
 import pandas as pd
 
+from bot.analytics.trade_chart import trade_record
 from bot.data import storage
 from bot.gate.registry import Registry
 from bot.strategies import COMBOS, STRATEGIES
@@ -157,6 +158,49 @@ def latest_validation(reports_dir: Path) -> dict[str, Any] | None:
     }
 
 
+def trade_history(reports_dir: Path) -> list[dict[str, Any]]:
+    """Trade records from every persisted validation report, read-only.
+
+    Each record keeps its report stem and row index so the chart endpoint can
+    reload the exact same row and the exact local candles around it.
+    """
+    if not reports_dir.exists():
+        return []
+    out: list[dict[str, Any]] = []
+    paths = sorted(
+        reports_dir.glob("*_trades.csv"), key=lambda p: p.stat().st_mtime, reverse=True
+    )
+    for path in paths:
+        stem = path.name.removesuffix("_trades.csv")
+        parts = stem.split("_")
+        if len(parts) < 3:
+            continue
+        market, symbol, timeframe = parts[0], parts[1], parts[2]
+        try:
+            frame = pd.read_csv(path)
+        except (OSError, ValueError, pd.errors.EmptyDataError):
+            continue
+        if frame.empty:
+            continue
+        for index, (_, row) in enumerate(frame.iterrows()):
+            strategy = str(row.get("strategy", "") or "")
+            record = trade_record(
+                row,
+                index,
+                market=market,
+                symbol=symbol,
+                timeframe=timeframe,
+                strategy=strategy,
+                params=row.get("params", ""),
+                equity_before=None,
+                risk_pct=0.01,
+            )
+            record["source"] = "report"
+            record["report"] = stem
+            out.append(record)
+    return out
+
+
 def build_state(*, registry_url: str, data_root: Path, reports_dir: Path) -> dict[str, Any]:
     registry = Registry(url=registry_url)
 
@@ -188,8 +232,27 @@ def build_state(*, registry_url: str, data_root: Path, reports_dir: Path) -> dic
         counts[row["status"]] = counts.get(row["status"], 0) + 1
 
     series = coverage(data_root)
+    history = trade_history(reports_dir)
+    catalog: list[dict[str, Any]] = []
+    for cls in STRATEGIES.values():
+        entry = cls.catalog_entry()
+        if hasattr(cls, "methodology"):
+            entry["methodology"] = cls.methodology()
+        matched = [row for row in strategies if row["strategy"] == cls.name]
+        if matched:
+            live_rows = [row for row in matched if row["is_live"]]
+            entry["gate_status"] = "approved" if live_rows else matched[0]["status"]
+            entry["gate_note"] = f"{len(matched)} registry row(s)"
+        else:
+            entry["gate_status"] = "not_validated"
+            entry["gate_note"] = "no gate-approved row"
+        entry["trade_history_count"] = sum(
+            1 for record in history if record.get("strategy") == cls.name
+        )
+        catalog.append(entry)
     return {
         "generated_at": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC"),
+        "strategy_catalog": catalog,
         "counts": {
             "live": len(live),
             "total": len(strategies),
@@ -209,6 +272,7 @@ def build_state(*, registry_url: str, data_root: Path, reports_dir: Path) -> dic
         "data": series,
         "reports": reports(reports_dir),
         "validation": latest_validation(reports_dir),
+        "trade_history": history,
     }
 
 

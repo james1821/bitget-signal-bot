@@ -120,7 +120,11 @@ def evaluate_strategy(
     # Entry reference is the next open, i.e. the price actionable after this close.
     reference = float(closed["close"].iloc[-1])
     stop = reference - last * risk.stop_atr * atr_value
-    target = reference + last * risk.take_profit_atr * atr_value
+    target = (
+        reference + last * risk.take_profit_atr * atr_value
+        if risk.take_profit_atr > 0
+        else float("nan")
+    )
     regime = str(label_regimes(closed).iloc[-1])
 
     return Setup(

@@ -3,6 +3,77 @@
 Notable changes, grouped by phase. This project is research tooling: nothing here
 constitutes a guarantee, and no version places orders.
 
+## 15 Min Trade strategy (research result: FAILED gate)
+
+A 15-minute EMA-cloud pullback strategy with BX Trender confirmation, integrated
+into the existing registry, engine, tester, walk-forward pipeline and dashboard.
+
+- **Strategy** (`bot.strategies.fifteen_min.FifteenMinTrade`, registry name
+  `15_min_trade`, display alias `15 Min Trade`): LONG requires EMA 21 > 89 > 200,
+  a pullback touching EMA 89 within a configurable window, BX Trender bullish
+  signal, green trend line above zero, and a completed candle closing above
+  EMA 200. SHORT is the mirror (EMA 200 > 89 > 21, bearish signal, red trend
+  below zero, close below EMA 21). Completed bars only; signals fill at the next
+  bar's open. Parameters: `pullback_window` (4/8/12), `swing_lookback` (5/10/20).
+- **BX Trender Approximation** (`bot.features.bxtrender`): public open-source
+  reconstruction (QuantTherapy B-Xtrender Backtest Edition / TDX port) using
+  RSI(EMA5-EMA20,15)-50, trend RSI(EMA20,15)-50, T3 signal (length 5, b 0.7),
+  T3 turn bull/bear signals and green/red trend state. Clearly labelled as an
+  approximation; the original Puppytherapy Pine source could not be verified
+  line-for-line, so it is not claimed to reproduce TradingView exactly.
+- **Exit and risk controls**: original exit is opposing BX signal (engine
+  `signal` exit at next open). `RiskParams.take_profit_atr=0` disables fixed TP
+  for any strategy; `15_min_trade` defaults to a swing/ATR emergency stop
+  (override at signal bar), `max_holding_bars=192`, 2% default risk per trade
+  (0.5%/1%/2% evaluated), and a new optional `max_daily_loss_r=3.0` UTC-day
+  realized-R breaker (0 disables it for all existing strategies).
+- **Dashboard**: strategy catalog with research enable/disable toggle, gate
+  status, indicator/provenance labels and defaults; tester defaults per strategy
+  (including TP=0); trade charts for `15_min_trade` show EMA 21/89/200 overlays,
+  a BX Trender panel, EMA 89 pullback and confirmation-candle highlighting,
+  emergency SL line, opposing-signal exit marker and no-fixed-TP details.
+- **Measured result**: walk-forward on 70,080 real 15m bars (9 folds, 81 trials,
+  train 17,280 / test 5,760 / step 5,760), realistic costs:
+  - SPOT BTCUSDT: 221 OOS trades, 22.2% win rate, **-0.3878R expectancy**,
+    PF 0.37 (95% CI 0.24-0.57), max DD 83.1% at 2% risk (35.3% at 0.5%),
+    0/3 positive regimes, DSR 0.000, robustness 0/3 neighbours.
+  - SPOT ETHUSDT: 232 OOS trades, 25.4% win rate, **-0.2396R expectancy**,
+    PF 0.51, max DD 75.0% at 2% risk, 0/3 regimes, DSR 0.000.
+  - USDT-FUTURES BTCUSDT: 215 OOS trades, 21.9% win rate, **-0.3815R**, PF 0.37;
+    historical funding column is absent so funding cost is zero (not claimed).
+  - All four six-month periods were negative on both BTC and ETH; 6m/6m
+    walk-forward gave -0.331R on BTC and -0.331R on futures. Official gate
+    refused (`LOW_CONFIDENCE` only because 729.99-day history is 15 minutes short
+    of the 730-day threshold; every statistical criterion failed). Gate
+    thresholds were not changed.
+
+## Trade chart viewer
+
+Interactive candlestick inspection of actual backtest trades in the dashboard.
+
+- **Engine diagnostics (execution unchanged)**: trade rows now also persist the
+  exact stop/target level paths (`stop_path`, `target_path` JSON), `exit_gap`,
+  `both_levels_touched`, and cost components in R (`fees_r`, `funding_r`,
+  `slippage_r`). Initial `stop_price`/`target_price` remain the original levels;
+  trailing and breakeven moves are recorded in `stop_path`. No execution rule or
+  decision changed; the new columns are diagnostic only.
+- **Trade records and chart payloads** (`bot.analytics.trade_chart`): converts
+  engine rows into browser records (direction, exact levels, sizing, risk, PnL,
+  R-multiple, fees/slippage/funding, duration, trailing flags) and builds chart
+  payloads from the exact OHLCV frame the engine saw, with context bars before
+  entry and after exit. Validation reports use normalized 1R sizing because they
+  do not persist account equity.
+- **Dashboard**: Trade history browser with filters (strategy, symbol, timeframe,
+  LONG/SHORT, winning/losing, exit reason) and sorting (recent, biggest winners,
+  biggest losers, highest/lowest R), click-through candlestick chart modal with
+  entry/exit markers, initial SL/TP lines, trailing stop/target paths, held
+  window shading, signal-bar marker, previous/next navigation, and a full trade
+  details panel. Tester results list their trades and open the same chart from
+  the cached exact run.
+- **`POST /api/trade-chart`**: enumerated compute route serving cached tester
+  runs (`run_id`) or persisted validation reports (`report` stem). Still no
+  execution import, no credentials, and no file writes.
+
 ## Profitability improvements (Phases A–E)
 
 A measured pass over the research pipeline: baseline walk-forward on every

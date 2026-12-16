@@ -31,6 +31,7 @@ Execution model
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -79,6 +80,13 @@ TRADE_COLUMNS = [
     "return_pct",
     "fees_paid",
     "funding_paid",
+    "fees_r",
+    "funding_r",
+    "slippage_r",
+    "exit_gap",
+    "both_levels_touched",
+    "stop_path",
+    "target_path",
 ]
 
 
@@ -128,7 +136,7 @@ def run_backtest(
         else None
     )
 
-    trades: list[dict[str, float]] = []
+    trades: list[dict[str, float | int | bool | str]] = []
     equity_curve = np.full(n, np.nan, dtype="float64")
     equity_curve[0] = 1.0
 
@@ -138,12 +146,17 @@ def run_backtest(
     entry_index = 0
     entry_capital = 1.0
     funding_accrued = 0.0
+    entry_slippage_per_unit = 0.0
+    stop_path: list[list[float | int | str]] = []
+    target_path: list[list[float | int]] = []
     last_exit_index: int | None = None
     best_extreme = 0.0
     atr_at_entry = 0.0
     exposure_bars = 0
     fee_paid_total = 0.0
     funding_paid_total = 0.0
+    day_realized_r = 0.0
+    current_day: int | None = None
 
     entry_cost = costs.entry_cost_rate()
     exit_cost = costs.exit_cost_rate()
@@ -151,9 +164,17 @@ def run_backtest(
     # the moment the position is opened.
     mtm_cost = entry_cost + exit_cost
 
-    def close_position(j: int, price: float, reason: str) -> None:
+    def close_position(
+        j: int,
+        price: float,
+        reason: str,
+        *,
+        raw_price: float | None = None,
+        exit_gap: bool = False,
+        both_levels: bool = False,
+    ) -> None:
         nonlocal equity, pos, funding_accrued, fee_paid_total, funding_paid_total
-        nonlocal last_exit_index
+        nonlocal last_exit_index, day_realized_r, current_day
         side = pos
         gross_per_unit = side * (price - entry_price)
         fees_per_unit = (entry_price + price) * costs.fee_rate
@@ -161,6 +182,10 @@ def run_backtest(
         risk_per_unit = abs(entry_price - stop_price)
         if risk_per_unit < EPS:
             risk_per_unit = EPS
+        exit_slippage_per_unit = (
+            side * (raw_price - price) if raw_price is not None else 0.0
+        )
+        slippage_per_unit = entry_slippage_per_unit + exit_slippage_per_unit
 
         trades.append(
             {
@@ -179,24 +204,47 @@ def run_backtest(
                 "return_pct": float(net_per_unit / entry_price * 100.0),
                 "fees_paid": float(fees_per_unit * entry_capital / entry_price),
                 "funding_paid": float(-funding_accrued * entry_capital / entry_price),
+                "fees_r": float(fees_per_unit / risk_per_unit),
+                "funding_r": float(-funding_accrued / risk_per_unit),
+                "slippage_r": float(slippage_per_unit / risk_per_unit),
+                "exit_gap": bool(exit_gap),
+                "both_levels_touched": bool(both_levels),
+                "stop_path": json.dumps(stop_path, separators=(",", ":")),
+                "target_path": json.dumps(target_path, separators=(",", ":")),
             }
         )
 
         # Compound realised equity in return space.
         equity = entry_capital * (1.0 + net_per_unit / entry_price)
+        exit_day = int(ts[j]) // 86_400_000
+        if current_day is None or exit_day != current_day:
+            current_day = exit_day
+            day_realized_r = 0.0
+        day_realized_r += net_per_unit / risk_per_unit
         fee_paid_total += fees_per_unit * entry_capital / entry_price
         funding_paid_total += -funding_accrued * entry_capital / entry_price
         pos = FLAT
         last_exit_index = j
         funding_accrued = 0.0
+        stop_path.clear()
+        target_path.clear()
 
     for j in range(1, n):
+        bar_day = int(ts[j]) // 86_400_000
+        if current_day is None:
+            current_day = bar_day
+        elif bar_day != current_day:
+            current_day = bar_day
+            day_realized_r = 0.0
         wanted = int(desired[j - 1])
 
         # (1) Signal change executes at this bar's open.
         if pos != FLAT and wanted != pos:
-            price = apply_slippage(opens[j], pos, opening=False, slippage_rate=costs.slippage_rate)
-            close_position(j, price, "signal")
+            raw_open = float(opens[j])
+            price = apply_slippage(
+                raw_open, pos, opening=False, slippage_rate=costs.slippage_rate
+            )
+            close_position(j, price, "signal", raw_price=raw_open)
         if pos == FLAT and wanted != FLAT:
             atr_prev = atr_values[j - 1]
             cooldown_ok = last_exit_index is None or (j - last_exit_index) >= risk.cooldown_bars
@@ -206,7 +254,10 @@ def run_backtest(
             # (observed on early BTC 4H bars), where dividing by a ~1e-4
             # risk_per_unit would manufacture absurd R-multiples.
             sane_atr = np.isfinite(atr_prev) and atr_prev > opens[j] * 1e-4
-            if sane_atr and cooldown_ok:
+            daily_ok = (
+                risk.max_daily_loss_r <= 0 or day_realized_r > -risk.max_daily_loss_r
+            )
+            if sane_atr and cooldown_ok and daily_ok:
                 # Per-bar overrides are indexed at the signal bar (j-1), so the
                 # levels for this fill depend only on data known before it.
                 stop_mult = risk.stop_atr
@@ -232,16 +283,27 @@ def run_backtest(
                     )
                 if edge_ok:
                     pos = LONG if wanted > 0 else -1
+                    raw_open = float(opens[j])
                     entry_price = apply_slippage(
-                        opens[j], pos, opening=True, slippage_rate=costs.slippage_rate
+                        raw_open, pos, opening=True, slippage_rate=costs.slippage_rate
                     )
+                    entry_slippage_per_unit = pos * (entry_price - raw_open)
                     stop_price = entry_price - pos * stop_mult * atr_prev
-                    target_price = entry_price + pos * tp_mult * atr_prev
+                    target_price = (
+                        entry_price + pos * tp_mult * atr_prev
+                        if tp_mult > 0
+                        else float("nan")
+                    )
                     entry_index = j
                     entry_capital = equity
                     funding_accrued = 0.0
                     atr_at_entry = float(atr_prev)
                     best_extreme = float(entry_price)
+                    stop_path.clear()
+                    stop_path.append([int(ts[j]), float(stop_price), "initial"])
+                    target_path.clear()
+                    if np.isfinite(target_price):
+                        target_path.append([int(ts[j]), float(target_price)])
                 else:
                     pos = FLAT
             else:
@@ -274,37 +336,53 @@ def run_backtest(
                 if be_active and be_better:
                     eff_stop = float(entry_price)
                     stop_reason = "trail"
+            # Persist the exact levels used on this bar. The initial stop/target
+            # remain stop_price/target_price; these paths are diagnostics for
+            # the trade viewer and never feed back into execution.
+            if abs(float(stop_path[-1][1]) - eff_stop) > EPS:
+                stop_path.append([int(ts[j]), float(eff_stop), stop_reason])
+            has_target = bool(np.isfinite(target_price))
+            if has_target and abs(float(target_path[-1][1]) - target_price) > EPS:
+                target_path.append([int(ts[j]), float(target_price)])
+            both_levels = False
+            gap_exit = False
             if pos == LONG:
                 gap_stop = opens[j] <= eff_stop
                 hit_stop = lows[j] <= eff_stop
-                gap_target = opens[j] >= target_price
-                hit_target = highs[j] >= target_price
+                gap_target = has_target and opens[j] >= target_price
+                hit_target = has_target and highs[j] >= target_price
+                both_levels = (gap_stop or hit_stop) and (gap_target or hit_target)
                 if risk.intrabar_priority == "target_first" and (hit_target or gap_target):
                     if gap_target:
-                        exit_price, reason = opens[j], "target"
+                        exit_price, reason, gap_exit = opens[j], "target", True
                     elif hit_target:
                         exit_price, reason = target_price, "target"
                 if exit_price is None and (gap_stop or hit_stop):
                     exit_price = opens[j] if gap_stop else eff_stop
+                    gap_exit = bool(gap_stop)
                     reason = stop_reason
                 if exit_price is None and (gap_target or hit_target):
                     exit_price = opens[j] if gap_target else target_price
+                    gap_exit = bool(gap_target)
                     reason = "target"
             else:
                 gap_stop = opens[j] >= eff_stop
                 hit_stop = highs[j] >= eff_stop
-                gap_target = opens[j] <= target_price
-                hit_target = lows[j] <= target_price
+                gap_target = has_target and opens[j] <= target_price
+                hit_target = has_target and lows[j] <= target_price
+                both_levels = (gap_stop or hit_stop) and (gap_target or hit_target)
                 if risk.intrabar_priority == "target_first" and (hit_target or gap_target):
                     if gap_target:
-                        exit_price, reason = opens[j], "target"
+                        exit_price, reason, gap_exit = opens[j], "target", True
                     elif hit_target:
                         exit_price, reason = target_price, "target"
                 if exit_price is None and (gap_stop or hit_stop):
                     exit_price = opens[j] if gap_stop else eff_stop
+                    gap_exit = bool(gap_stop)
                     reason = stop_reason
                 if exit_price is None and (gap_target or hit_target):
                     exit_price = opens[j] if gap_target else target_price
+                    gap_exit = bool(gap_target)
                     reason = "target"
 
             if exit_price is not None:
@@ -312,7 +390,14 @@ def run_backtest(
                 price = apply_slippage(
                     exit_price, pos, opening=False, slippage_rate=costs.slippage_rate
                 )
-                close_position(j, price, reason)
+                close_position(
+                    j,
+                    price,
+                    reason,
+                    raw_price=exit_price,
+                    exit_gap=gap_exit,
+                    both_levels=both_levels,
+                )
 
         # (3) Funding accrues for every bar held, including the entry bar.
         if pos != FLAT:
@@ -320,8 +405,11 @@ def run_backtest(
 
         # (4) Time stop at this bar's close.
         if pos != FLAT and (j - entry_index) >= risk.max_holding_bars:
-            price = apply_slippage(closes[j], pos, opening=False, slippage_rate=costs.slippage_rate)
-            close_position(j, price, "timeout")
+            raw_close = float(closes[j])
+            price = apply_slippage(
+                raw_close, pos, opening=False, slippage_rate=costs.slippage_rate
+            )
+            close_position(j, price, "timeout", raw_price=raw_close)
 
         # (5) Mark-to-market equity curve.
         if pos != FLAT:
@@ -344,8 +432,11 @@ def run_backtest(
     # A position still open at the very end is closed at the last close so it is
     # counted rather than silently dropped.
     if pos != FLAT:
-        price = apply_slippage(closes[-1], pos, opening=False, slippage_rate=costs.slippage_rate)
-        close_position(n - 1, price, "end_of_data")
+        raw_close = float(closes[-1])
+        price = apply_slippage(
+            raw_close, pos, opening=False, slippage_rate=costs.slippage_rate
+        )
+        close_position(n - 1, price, "end_of_data", raw_price=raw_close)
         equity_curve[-1] = equity
 
     equity_curve = pd.Series(equity_curve).ffill().fillna(1.0)

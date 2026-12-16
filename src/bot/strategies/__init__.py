@@ -21,6 +21,7 @@ from bot.strategies.extended import (
     Supertrend,
     ZScoreReversion,
 )
+from bot.strategies.fifteen_min import FifteenMinTrade
 from bot.strategies.luxalgo import LUX_STRATEGIES
 from bot.strategies.momentum import MomentumVolFilter
 from bot.strategies.rsi_reversion import RsiReversion
@@ -37,8 +38,18 @@ STRATEGIES: dict[str, type[Strategy]] = {
     ZScoreReversion.name: ZScoreReversion,
     MacdMomentum.name: MacdMomentum,
     RegimeTrend.name: RegimeTrend,
+    FifteenMinTrade.name: FifteenMinTrade,
 }
 STRATEGIES.update({cls.name: cls for cls in LUX_STRATEGIES})
+
+# Human-readable aliases (e.g. "15 Min Trade" -> "15_min_trade") so the CLI,
+# tester and dashboard can accept the display name without duplicating registry
+# entries or grids.
+STRATEGY_ALIASES: dict[str, str] = {
+    cls.display_name: cls.name
+    for cls in STRATEGIES.values()
+    if getattr(cls, "display_name", None)
+}
 
 # Combinations are named instances rather than classes, since each is a specific
 # composition. Exposed through the same lookup so the tester and backtester can
@@ -59,9 +70,20 @@ def get_combined_names() -> set[str]:
     return {f"combo:{key}" for key in PRESETS}
 
 
+def resolve_strategy_name(name: str) -> str:
+    """Map a canonical name or display alias to the canonical registry key."""
+    if name in STRATEGIES:
+        return name
+    if name in STRATEGY_ALIASES:
+        return STRATEGY_ALIASES[name]
+    lowered = {key.lower(): key for key in STRATEGY_ALIASES}
+    return lowered.get(name.strip().lower(), name)
+
+
 def get_strategy(name: str) -> type[Strategy]:
+    canonical = resolve_strategy_name(name)
     try:
-        return STRATEGIES[name]
+        return STRATEGIES[canonical]
     except KeyError:
         raise KeyError(f"unknown strategy {name!r}; available: {', '.join(STRATEGIES)}") from None
 
@@ -80,6 +102,7 @@ __all__ = [
     "COMBOS",
     "PRESETS",
     "STRATEGIES",
+    "STRATEGY_ALIASES",
     "Candidate",
     "CombinedStrategy",
     "Strategy",
@@ -90,4 +113,5 @@ __all__ = [
     "get_strategy",
     "is_combined",
     "preset_labels",
+    "resolve_strategy_name",
 ]

@@ -7,6 +7,7 @@ it cannot drift into implying certainty.
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -20,11 +21,16 @@ DISCLAIMER = "Historical out-of-sample estimate. Not a guarantee."
 def format_alert(setup: Setup) -> str:
     s = setup.strategy
     direction = setup.side_label.upper()
+    target_text = (
+        f"{setup.target_price:,.8g}"
+        if math.isfinite(setup.target_price)
+        else "none (opposing-signal exit)"
+    )
     lines = [
         f"{direction} {s.symbol} ({s.timeframe}) — {s.strategy}",
         f"Entry reference: {setup.reference_price:,.8g}",
         f"Stop-loss:       {setup.stop_price:,.8g}",
-        f"Take-profit:     {setup.target_price:,.8g}",
+        f"Take-profit:     {target_text}",
         "",
         f"Current regime:  {setup.regime}",
         f"OOS trades:      {s.os_trades}",

@@ -1,0 +1,279 @@
+"""15 Min Trade: EMA-cloud pullback with BX Trender confirmation.
+
+Rules (as specified by the user):
+
+LONG
+1. EMA 21 > EMA 89 > EMA 200 (bullish cloud).
+2. Price pulls back to/touches EMA 89 (low <= EMA 89 within the pullback window).
+3. BX Trender issues a bullish signal (T3 momentum shift up).
+4. BX Trender trend line is green (rising) and above zero.
+5. Confirmation candle closes above EMA 200.
+
+SHORT
+1. EMA 200 > EMA 89 > EMA 21 (bearish cloud).
+2. Price pulls back to/touches EMA 89 (high >= EMA 89 within the pullback window).
+3. BX Trender issues a bearish signal.
+4. BX Trender trend line is red (falling) and below zero.
+5. Confirmation candle closes below EMA 21.
+
+Exits
+-----
+The reference strategy has no fixed take-profit: a long exits on the next
+opposing bearish BX signal, a short on the next opposing bullish BX signal.
+The engine fills the resulting flat signal at the next bar's open (reason
+``signal``). An ATR/swing based emergency stop and a maximum holding period are
+separate risk controls supplied through ``RiskParams``; they are not part of
+the reference exit rule.
+
+The BX Trender calculation is the clearly labelled ``BX Trender Approximation``
+from ``bot.features.bxtrender`` (public open-source reconstruction, not a
+verified bar-for-bar copy of the original Pine script).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+from bot.features.bxtrender import (
+    IMPLEMENTATION_LABEL,
+    PROVENANCE_NOTE,
+    BXTrenderConfig,
+    BXTrenderResult,
+    bx_trender,
+)
+from bot.features.indicators import atr, ema
+from bot.strategies.base import FLAT, LONG, SHORT, ParamSpec, RiskParams, Signals, Strategy
+
+EMA_FAST = 21
+EMA_MID = 89
+EMA_SLOW = 200
+
+
+@dataclass(slots=True)
+class FifteenMinIndicators:
+    ema_fast: pd.Series
+    ema_mid: pd.Series
+    ema_slow: pd.Series
+    bx: BXTrenderResult
+    bull_align: pd.Series
+    bear_align: pd.Series
+    touch_long: pd.Series
+    touch_short: pd.Series
+
+
+def compute_indicators(df: pd.DataFrame) -> FifteenMinIndicators:
+    """Causal EMA cloud + BX Trender approximation for a frame."""
+    close = df["close"].astype("float64")
+    fast = ema(close, EMA_FAST)
+    mid = ema(close, EMA_MID)
+    slow = ema(close, EMA_SLOW)
+    bx = bx_trender(close, config=BXTrenderConfig())
+    bull_align = ((fast > mid) & (mid > slow)).fillna(False)
+    bear_align = ((slow > mid) & (mid > fast)).fillna(False)
+    touch_long = (df["low"].astype("float64") <= mid).fillna(False)
+    touch_short = (df["high"].astype("float64") >= mid).fillna(False)
+    return FifteenMinIndicators(
+        ema_fast=fast,
+        ema_mid=mid,
+        ema_slow=slow,
+        bx=bx,
+        bull_align=bull_align,
+        bear_align=bear_align,
+        touch_long=touch_long,
+        touch_short=touch_short,
+    )
+
+
+class FifteenMinTrade(Strategy):
+    name = "15_min_trade"
+    display_name = "15 Min Trade"
+    description = (
+        "15-minute EMA 21/89/200 cloud pullback confirmed by BX Trender; exits on "
+        "opposing BX signal with separate emergency stop and max-holding controls. "
+        "Uses the clearly labelled BX Trender Approximation."
+    )
+    indicator_label = IMPLEMENTATION_LABEL
+    default_risk_pct = 0.02
+    prefers_intraday = True
+
+    @classmethod
+    def param_specs(cls) -> Sequence[ParamSpec]:
+        return (
+            ParamSpec("pullback_window", (4, 8, 12)),
+            ParamSpec("swing_lookback", (5, 10, 20)),
+        )
+
+    @classmethod
+    def default_risk(cls) -> RiskParams:
+        return RiskParams(
+            atr_n=14,
+            stop_atr=2.0,
+            take_profit_atr=0.0,  # original strategy has no fixed take-profit
+            max_holding_bars=192,
+            max_daily_loss_r=3.0,
+        )
+
+    @classmethod
+    def methodology(cls) -> dict[str, str]:
+        return {
+            "indicator": IMPLEMENTATION_LABEL,
+            "provenance": PROVENANCE_NOTE,
+            "ema_fast": str(EMA_FAST),
+            "ema_mid": str(EMA_MID),
+            "ema_slow": str(EMA_SLOW),
+        }
+
+    def _stop_multiple(
+        self,
+        *,
+        side: int,
+        index: int,
+        close: float,
+        low: np.ndarray,
+        high: np.ndarray,
+        atr_values: np.ndarray,
+        risk: RiskParams,
+    ) -> float:
+        """Emergency stop distance as an ATR multiple, based on prior swing.
+
+        The engine reads this override from the signal bar and applies it to the
+        next bar's open, so the actual stop distance (entry - stop) equals the
+        swing distance measured on the confirmation bar. If the swing is invalid
+        or too tight relative to ATR, fall back to the configured ATR multiple.
+        """
+        lookback = int(self.params["swing_lookback"])
+        atr_now = float(atr_values[index]) if index < len(atr_values) else float("nan")
+        if not np.isfinite(atr_now) or atr_now <= 0:
+            return float(risk.stop_atr)
+        start = max(0, index - lookback)
+        if index <= start:
+            return float(risk.stop_atr)
+        if side == LONG:
+            swing = float(low[start:index].min())
+            distance = close - swing
+        else:
+            swing = float(high[start:index].max())
+            distance = swing - close
+        if not np.isfinite(distance) or distance <= 0.25 * atr_now:
+            return float(risk.stop_atr)
+        return float(distance / atr_now)
+
+    def generate_signals(self, df: pd.DataFrame, *, risk: RiskParams | None = None) -> Signals:
+        self.validate_frame(df)
+        resolved = risk or RiskParams()
+        pullback_window = int(self.params["pullback_window"])
+        ind = compute_indicators(df)
+
+        close = df["close"].to_numpy(dtype="float64")
+        low = df["low"].to_numpy(dtype="float64")
+        high = df["high"].to_numpy(dtype="float64")
+        fast = ind.ema_fast.to_numpy(dtype="float64")
+        slow = ind.ema_slow.to_numpy(dtype="float64")
+        bull_align = ind.bull_align.to_numpy(dtype=bool)
+        bear_align = ind.bear_align.to_numpy(dtype=bool)
+        touch_long = ind.touch_long.to_numpy(dtype=bool)
+        touch_short = ind.touch_short.to_numpy(dtype=bool)
+        bull_signal = ind.bx.bull_signal.to_numpy(dtype=bool)
+        bear_signal = ind.bx.bear_signal.to_numpy(dtype=bool)
+        trend_green = ind.bx.trend_green.to_numpy(dtype=bool)
+        trend_red = ind.bx.trend_red.to_numpy(dtype=bool)
+        atr_values = atr(df["high"], df["low"], df["close"], resolved.atr_n).to_numpy(
+            dtype="float64"
+        )
+
+        n = len(df)
+        position = np.zeros(n, dtype="int8")
+        stop_mult = np.full(n, np.nan, dtype="float64")
+        pos = FLAT
+        long_active = False
+        short_active = False
+        long_last = -10**9
+        short_last = -10**9
+
+        for i in range(n):
+            # Pullback arming, only while the cloud alignment holds on this bar.
+            if bull_align[i]:
+                if touch_long[i]:
+                    long_active = True
+                    long_last = i
+                elif long_active and (i - long_last) >= pullback_window:
+                    long_active = False
+            else:
+                long_active = False
+            if bear_align[i]:
+                if touch_short[i]:
+                    short_active = True
+                    short_last = i
+                elif short_active and (i - short_last) >= pullback_window:
+                    short_active = False
+            else:
+                short_active = False
+
+            if pos == LONG:
+                if bear_signal[i]:
+                    pos = FLAT
+                    position[i] = FLAT
+                    long_active = False
+                else:
+                    position[i] = LONG
+                continue
+            if pos == SHORT:
+                if bull_signal[i]:
+                    pos = FLAT
+                    position[i] = FLAT
+                    short_active = False
+                else:
+                    position[i] = SHORT
+                continue
+
+            long_ok = (
+                bull_align[i]
+                and long_active
+                and bull_signal[i]
+                and trend_green[i]
+                and np.isfinite(slow[i])
+                and close[i] > slow[i]
+            )
+            short_ok = (
+                bear_align[i]
+                and short_active
+                and bear_signal[i]
+                and trend_red[i]
+                and np.isfinite(fast[i])
+                and close[i] < fast[i]
+            )
+            if long_ok:
+                pos = LONG
+                position[i] = LONG
+                long_active = False
+                stop_mult[i] = self._stop_multiple(
+                    side=LONG,
+                    index=i,
+                    close=float(close[i]),
+                    low=low,
+                    high=high,
+                    atr_values=atr_values,
+                    risk=resolved,
+                )
+            elif short_ok:
+                pos = SHORT
+                position[i] = SHORT
+                short_active = False
+                stop_mult[i] = self._stop_multiple(
+                    side=SHORT,
+                    index=i,
+                    close=float(close[i]),
+                    low=low,
+                    high=high,
+                    atr_values=atr_values,
+                    risk=resolved,
+                )
+
+        return Signals(
+            pd.Series(position, index=df.index, dtype="int8"),
+            stop_atr=pd.Series(stop_mult, index=df.index, dtype="float64"),
+        )

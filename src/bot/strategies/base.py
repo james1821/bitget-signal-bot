@@ -54,6 +54,8 @@ class RiskParams:
 
     atr_n: int = 14
     stop_atr: float = 2.0
+    # 0 disables the fixed target entirely (used by strategies whose exit is
+    # signal-driven). Positive values keep the historic fixed-target behaviour.
     take_profit_atr: float = 4.0
     max_holding_bars: int = 48
     # 'stop_first' is the conservative assumption when a bar's range covers both
@@ -73,16 +75,20 @@ class RiskParams:
     # Refuse entries whose stop distance is worth less than this multiple of
     # the round-trip cost. An entry risking less than its own costs cannot win.
     min_risk_cost_multiple: float = 0.0
+    # Stop opening new positions once realised R on the current UTC day reaches
+    # -max_daily_loss_r. 0 disables the breaker (the historic behaviour).
+    max_daily_loss_r: float = 0.0
 
     def __post_init__(self) -> None:
-        if self.stop_atr <= 0 or self.take_profit_atr <= 0:
-            raise ValueError("stop and take-profit multiples must be positive")
+        if self.stop_atr <= 0 or self.take_profit_atr < 0:
+            raise ValueError("stop must be positive and take-profit non-negative")
         for name, value in (
             ("stop_atr", self.stop_atr),
             ("take_profit_atr", self.take_profit_atr),
             ("trail_atr", self.trail_atr),
             ("breakeven_atr", self.breakeven_atr),
             ("min_risk_cost_multiple", self.min_risk_cost_multiple),
+            ("max_daily_loss_r", self.max_daily_loss_r),
         ):
             if not math.isfinite(value):
                 raise ValueError(f"{name} must be finite, got {value!r}")
@@ -90,6 +96,7 @@ class RiskParams:
             ("trail_atr", self.trail_atr),
             ("breakeven_atr", self.breakeven_atr),
             ("min_risk_cost_multiple", self.min_risk_cost_multiple),
+            ("max_daily_loss_r", self.max_daily_loss_r),
         ):
             if value < 0:
                 raise ValueError(f"{name} must be non-negative")
@@ -102,6 +109,9 @@ class RiskParams:
 
     @property
     def reward_risk(self) -> float:
+        if self.take_profit_atr <= 0:
+            # No fixed target: the reward side is unbounded, not a tiny target.
+            return float("inf")
         return self.take_profit_atr / self.stop_atr
 
     @property
@@ -196,7 +206,44 @@ class Strategy(ABC):
     """Base class for a long/short strategy with a tunable parameter grid."""
 
     name: str = "base"
+    display_name: str | None = None
+    description: str = ""
+    indicator_label: str = ""
+    # Research-only default risk fraction for this strategy, when it differs
+    # from the project-wide gate default. Never used to bypass the gate.
+    default_risk_pct: float | None = None
     asset_classes: tuple[str, ...] = ("crypto", "tokenised_stock", "etf", "commodity", "other")
+
+    @classmethod
+    def default_risk(cls) -> RiskParams | None:
+        """Strategy-specific default risk params, or None for RiskParams()."""
+        return None
+
+    @classmethod
+    def catalog_entry(cls) -> dict[str, Any]:
+        risk = cls.default_risk()
+        return {
+            "name": cls.name,
+            "display_name": cls.display_name or cls.name,
+            "description": cls.description,
+            "indicator_label": cls.indicator_label,
+            "default_risk_pct": cls.default_risk_pct,
+            "default_risk": (
+                {
+                    "atr_n": risk.atr_n,
+                    "stop_atr": risk.stop_atr,
+                    "take_profit_atr": risk.take_profit_atr,
+                    "max_holding_bars": risk.max_holding_bars,
+                    "max_daily_loss_r": risk.max_daily_loss_r,
+                }
+                if risk is not None
+                else None
+            ),
+            "grid_size": cls.grid_size(),
+            "asset_classes": list(cls.asset_classes),
+            "intraday_only": bool(getattr(cls, "intraday_only", False)),
+            "prefers_intraday": bool(getattr(cls, "prefers_intraday", False)),
+        }
 
     def __init__(self, **params: Any) -> None:
         spec = {p.name: p for p in self.param_specs()}
@@ -263,6 +310,8 @@ class Candidate:
             base += f"|trail={self.risk.trail_atr:g}"
         if self.risk.breakeven_atr > 0:
             base += f"|be={self.risk.breakeven_atr:g}"
+        if self.risk.max_daily_loss_r > 0:
+            base += f"|dl={self.risk.max_daily_loss_r:g}"
         return base
 
 
@@ -270,9 +319,14 @@ def build_candidates(
     classes: Iterable[type[Strategy]], risk_grid: Iterable[RiskParams] | None = None
 ) -> list[Candidate]:
     """Expand every strategy's parameter grid, optionally crossed with risk sets."""
-    risks = list(risk_grid) if risk_grid is not None else [RiskParams()]
+    explicit = list(risk_grid) if risk_grid is not None else None
     out: list[Candidate] = []
     for cls in classes:
+        if explicit is not None:
+            risks = explicit
+        else:
+            default = cls.default_risk()
+            risks = [default if default is not None else RiskParams()]
         for params in cls.grid():
             for risk in risks:
                 out.append(Candidate(cls(**params), risk))

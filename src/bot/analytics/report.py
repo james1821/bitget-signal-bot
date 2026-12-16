@@ -21,11 +21,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from bot.analytics.trade_chart import build_trade_records
 from bot.backtest.costs import Costs
 from bot.backtest.metrics import periods_per_year
 from bot.backtest.runner import run_candidate, warmup_bars
 from bot.data.intervals import interval_ms
-from bot.strategies import get_combined, get_strategy
+from bot.strategies import get_combined, get_strategy, resolve_strategy_name
 from bot.strategies.base import Candidate, RiskParams
 from bot.validation.stats import wilson_interval
 
@@ -95,6 +96,12 @@ class BacktestReport:
     leverage: list[LeverageRow] = field(default_factory=list)
     equity_curve: list[float] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    trade_records: list[dict[str, Any]] = field(default_factory=list)
+    indicator_label: str = ""
+    # Kept off the JSON surface: the exact frame/trades the engine saw, used to
+    # serve candlestick charts for a selected trade without recomputing levels.
+    chart_frame: pd.DataFrame | None = field(default=None, repr=False)
+    chart_trades: pd.DataFrame | None = field(default=None, repr=False)
 
     # Duration, in three senses, because "how long" means different things:
     #   - how long the backtest took to compute (runtime_ms)
@@ -160,10 +167,14 @@ class BacktestReport:
             "avg_position_notional": round(self.avg_position_notional, 2),
             "avg_implied_leverage": round(self.avg_implied_leverage, 3),
             "max_implied_leverage": round(self.max_implied_leverage, 3),
-            "tp_sl_ratio": round(self.tp_sl_ratio, 3),
+            "tp_sl_ratio": (
+                None if not np.isfinite(self.tp_sl_ratio) else round(self.tp_sl_ratio, 3)
+            ),
+            "indicator_label": self.indicator_label,
             "avg_win_r": round(self.avg_win_r, 3),
             "avg_loss_r": round(self.avg_loss_r, 3),
             "leverage_table": [row.as_row() for row in self.leverage],
+            "trade_records": self.trade_records,
             "compounding_warning": self.compounding_warning,
             "runtime_ms": round(self.runtime_ms, 1),
             "period_days": round(self.period_days, 1),
@@ -268,8 +279,10 @@ def run_report(
     if strategy.startswith("combo:"):
         instance = get_combined(strategy)
     else:
+        strategy = resolve_strategy_name(strategy)
         instance = get_strategy(strategy)(**(params or {}))
-    candidate = Candidate(instance, risk or RiskParams())
+    resolved_risk = risk or instance.default_risk() or RiskParams()
+    candidate = Candidate(instance, resolved_risk)
 
     started = time.perf_counter()
 
@@ -431,6 +444,17 @@ def run_report(
         bh_ret = 0.0
     bh_profit = bh_final - equity
 
+    trade_records = build_trade_records(
+        trades,
+        market=market,
+        symbol=symbol,
+        timeframe=timeframe,
+        strategy=strategy,
+        params=dict(candidate.strategy.params),
+        equity=equity,
+        risk_pct=risk_pct,
+    )
+
     return BacktestReport(
         symbol=symbol,
         market=market,
@@ -481,4 +505,8 @@ def run_report(
         bh_return_pct=float(bh_ret),
         bh_start_price=float(bh_start),
         bh_end_price=float(bh_end),
+        trade_records=trade_records,
+        indicator_label=str(getattr(instance, "indicator_label", "") or ""),
+        chart_frame=trimmed,
+        chart_trades=trades.copy(),
     )
