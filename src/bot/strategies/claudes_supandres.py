@@ -20,6 +20,11 @@ levels only after the HTF bar closes, the signal is evaluated on the closed bar
 and the entry is filled on the following bar (or via a resting limit order).
 The engine applies the per-bar dynamic stop/target arrays from the previous
 bar's close only.
+
+Defaults were tightened after trade analysis and dev walk-forward validation
+(min_strength=6, min_rr=1.75, max_rr=3.0, trail_breakeven=1). The original
+sr_dynamic.py behaviour is reproducible by passing min_strength=3, min_rr=1.5,
+max_rr=0, trail_breakeven=0.
 """
 
 from __future__ import annotations
@@ -63,6 +68,7 @@ class _Params:
     max_dist_pct: float = 0.15
     setups: tuple = ("reject", "retest")
     min_strength: float = 3.0
+    max_strength: float = 0.0
     wick_frac: float = 0.45
     touch_buf_atr: float = 0.10
     retest_window: int = 24
@@ -72,11 +78,16 @@ class _Params:
     tp_min_strength: float = 3.0
     tp_buf_atr: float = 0.10
     min_rr: float = 1.5
+    max_rr: float = 0.0
     max_risk_atr: float = 4.0
     max_cost_r: float = 0.15
+    retarget_targets: bool = True
     trail: bool = True
     trail_after_r: float = 1.0
     trail_min_strength: float = 2.0
+    trail_buf_atr: float = 0.35
+    trail_breakeven: bool = False
+    trail_lock_r: float = 0.0
     max_bars: int = 192
     entry_mode: str = "limit"
     limit_timeout: int = 2
@@ -100,7 +111,8 @@ _DEFAULTS: dict[str, Any] = {
     "max_zone_age": 4000,
     "max_dist_pct": 0.15,
     "setups": "reject,retest",
-    "min_strength": 3.0,
+    "min_strength": 6.0,
+    "max_strength": 0.0,
     "wick_frac": 0.45,
     "touch_buf_atr": 0.10,
     "retest_window": 24,
@@ -109,12 +121,17 @@ _DEFAULTS: dict[str, Any] = {
     "sl_buf_atr": 0.35,
     "tp_min_strength": 3.0,
     "tp_buf_atr": 0.10,
-    "min_rr": 1.5,
+    "min_rr": 1.75,
+    "max_rr": 3.0,
     "max_risk_atr": 4.0,
     "max_cost_r": 0.15,
+    "retarget_targets": 1,
     "trail": 1,
     "trail_after_r": 1.0,
     "trail_min_strength": 2.0,
+    "trail_buf_atr": 0.35,
+    "trail_breakeven": 1,
+    "trail_lock_r": 0.0,
     "max_bars": 192,
     "entry_mode": "limit",
     "limit_timeout": 2,
@@ -185,6 +202,7 @@ def _resolve_params(params: dict[str, Any]) -> _Params:
             if str(piece).strip()
         ),
         min_strength=float(p["min_strength"]),
+        max_strength=float(p["max_strength"]),
         wick_frac=float(p["wick_frac"]),
         touch_buf_atr=float(p["touch_buf_atr"]),
         retest_window=int(p["retest_window"]),
@@ -194,11 +212,16 @@ def _resolve_params(params: dict[str, Any]) -> _Params:
         tp_min_strength=float(p["tp_min_strength"]),
         tp_buf_atr=float(p["tp_buf_atr"]),
         min_rr=float(p["min_rr"]),
+        max_rr=float(p["max_rr"]),
         max_risk_atr=float(p["max_risk_atr"]),
         max_cost_r=float(p["max_cost_r"]),
+        retarget_targets=_parse_bool(p["retarget_targets"]),
         trail=_parse_bool(p["trail"]),
         trail_after_r=float(p["trail_after_r"]),
         trail_min_strength=float(p["trail_min_strength"]),
+        trail_buf_atr=float(p["trail_buf_atr"]),
+        trail_breakeven=_parse_bool(p["trail_breakeven"]),
+        trail_lock_r=float(p["trail_lock_r"]),
         max_bars=int(p["max_bars"]),
         entry_mode=str(p["entry_mode"]).strip().lower(),
         limit_timeout=int(p["limit_timeout"]),
@@ -405,6 +428,8 @@ class ClaudesSupandRes(Strategy):
             dynamic_trail_after_r=(
                 float(p["trail_after_r"]) if _parse_bool(p["trail"]) else 0.0
             ),
+            dynamic_trail_breakeven=_parse_bool(p["trail_breakeven"]),
+            dynamic_trail_lock_r=float(p["trail_lock_r"]),
         )
 
     @staticmethod
@@ -497,19 +522,22 @@ class ClaudesSupandRes(Strategy):
         setups = set(p.setups)
         trend_with = p.trend == "with"
         entry_is_limit = p.entry_mode == "limit"
-        sl_pad_mult = p.pad_atr + p.sl_buf_atr
+        trail_pad_mult = p.pad_atr + p.trail_buf_atr
         pad_atr = p.pad_atr
         sl_buf_atr = p.sl_buf_atr
         touch_buf_atr = p.touch_buf_atr
         break_buf_atr = p.break_buf_atr
         retest_window = p.retest_window
         min_strength = p.min_strength
+        max_strength = p.max_strength
         tp_min_strength = p.tp_min_strength
         trail_min_strength = p.trail_min_strength
         trail_on = p.trail
         wick_frac = p.wick_frac
         tp_buf_atr = p.tp_buf_atr
         min_rr = p.min_rr
+        max_rr = p.max_rr
+        retarget_targets = p.retarget_targets
         max_risk_atr = p.max_risk_atr
         max_cost_r = p.max_cost_r
         fee_entry = (p.fee_maker + p.fee_taker) if entry_is_limit else 2.0 * p.fee_taker
@@ -533,7 +561,7 @@ class ClaudesSupandRes(Strategy):
             if np.isfinite(a) and a > 0 and zones:
                 pad = pad_atr * a
                 tb = touch_buf_atr * a
-                sl_pad = sl_pad_mult * a
+                trail_pad = trail_pad_mult * a
                 tp_buf = tp_buf_atr * a
                 bb = break_buf_atr * a
                 rng = h_i - l_i
@@ -563,11 +591,11 @@ class ClaudesSupandRes(Strategy):
                             dn_max = zhi
                     if trail_on and s_full >= trail_min_strength:
                         if z.side == 1 and zhi < c_i:
-                            cand_trail = z.lo - sl_pad
+                            cand_trail = z.lo - trail_pad
                             if cand_trail > trail_long_max:
                                 trail_long_max = cand_trail
                         elif z.side == -1 and zlo > c_i:
-                            cand_trail = z.hi + sl_pad
+                            cand_trail = z.hi + trail_pad
                             if cand_trail < trail_short_min:
                                 trail_short_min = cand_trail
 
@@ -579,6 +607,7 @@ class ClaudesSupandRes(Strategy):
                                 s = s_pre if setup == "retest" else s_full
                                 if (
                                     s >= min_strength
+                                    and (max_strength <= 0 or s <= max_strength)
                                     and zlo - a <= l_i <= zhi + tb
                                     and c_i > zhi
                                     and c_i > o_i
@@ -592,6 +621,7 @@ class ClaudesSupandRes(Strategy):
                                 s = s_pre if setup == "retest" else s_full
                                 if (
                                     s >= min_strength
+                                    and (max_strength <= 0 or s <= max_strength)
                                     and zlo - tb <= h_i <= zhi + a
                                     and c_i < zlo
                                     and c_i < o_i
@@ -621,10 +651,11 @@ class ClaudesSupandRes(Strategy):
                         z.touches += 1
                         z.last = i
 
-                if up_min < np.inf:
-                    dyn_target_long[i] = up_min - tp_buf
-                if dn_max > -np.inf:
-                    dyn_target_short[i] = dn_max + tp_buf
+                if retarget_targets:
+                    if up_min < np.inf:
+                        dyn_target_long[i] = up_min - tp_buf
+                    if dn_max > -np.inf:
+                        dyn_target_short[i] = dn_max + tp_buf
                 if trail_long_max > -np.inf:
                     dyn_stop_long[i] = trail_long_max
                 if trail_short_min < np.inf:
@@ -646,6 +677,7 @@ class ClaudesSupandRes(Strategy):
                             risk_dist <= 0
                             or risk_dist > max_risk_atr * a
                             or reward_dist / risk_dist < min_rr
+                            or (max_rr > 0 and reward_dist / risk_dist > max_rr)
                         ):
                             plan_ok = False
                         else:

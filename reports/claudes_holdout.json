@@ -1,0 +1,64 @@
+{
+  "trades": 3,
+  "net_r": 3.864229244475223,
+  "avg_r": 1.2880764148250743,
+  "win_rate": 1.0,
+  "profit_factor": Infinity,
+  "max_dd_r": 0.0,
+  "max_dd_pct": -0.0,
+  "total_return_pct": 3.9035296998287006,
+  "avg_cost_r": 0.02915343663538143,
+  "avg_fees_r": 0.03344864036266101,
+  "avg_slippage_r": 0.0,
+  "avg_funding_r": -0.004295203727279579,
+  "avg_win_r": 1.2880764148250743,
+  "avg_loss_r": 0.0,
+  "t_stat": 2.1756490110197255,
+  "p_value": 0.08078186388735004,
+  "top5_removed_avg_r": 0.0,
+  "top5_removed_net_r": 0.0,
+  "positive_folds": 1,
+  "fold_count": 1,
+  "folds": [],
+  "status": "inconclusive (<300 trades)",
+  "counters": {
+    "cost_gate_skips": 0,
+    "min_stop_skips": 0,
+    "limit_orders_placed": 4,
+    "limit_orders_filled": 3,
+    "limit_orders_expired": 1
+  },
+  "overrides": {
+    "min_strength": 6.0,
+    "min_rr": 1.75,
+    "max_rr": 3.0,
+    "trail_breakeven": 1
+  },
+  "holdout_start_ts": 1781688600000,
+  "holdout_bars": 17473,
+  "time_breakdown": {
+    "yearly": [
+      {
+        "period": "2026",
+        "trades": 3,
+        "net_r": 3.864229244475223,
+        "avg_r": 1.2880764148250743
+      }
+    ],
+    "quarterly": [
+      {
+        "period": "2026Q4",
+        "trades": 3,
+        "net_r": 3.864229244475223,
+        "avg_r": 1.2880764148250743
+      }
+    ]
+  },
+  "exits": {
+    "target": {
+      "size": 3,
+      "sum": 3.864229244475223,
+      "mean": 1.2880764148250743
+    }
+  }
+}

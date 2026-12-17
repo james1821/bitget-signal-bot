@@ -872,17 +872,17 @@ def run_backtest(
             # only ever moves in the position's favour.
             if risk.dynamic_trail_after_r > 0 and j > entry_index:
                 dyn_s = dyn_stop_long if pos == LONG else dyn_stop_short
-                if dyn_s is not None:
-                    initial_risk = abs(entry_price - stop_price)
-                    excursion = (
-                        best_extreme - entry_price
-                        if pos == LONG
-                        else entry_price - best_extreme
-                    )
-                    if (
-                        initial_risk > EPS
-                        and excursion >= risk.dynamic_trail_after_r * initial_risk
-                    ):
+                initial_risk = abs(entry_price - stop_price)
+                excursion = (
+                    best_extreme - entry_price
+                    if pos == LONG
+                    else entry_price - best_extreme
+                )
+                if (
+                    initial_risk > EPS
+                    and excursion >= risk.dynamic_trail_after_r * initial_risk
+                ):
+                    if dyn_s is not None:
                         cand_stop = _num(dyn_s, j - 1)
                         prev_close = float(closes[j - 1])
                         if np.isfinite(cand_stop) and cand_stop > 0:
@@ -898,12 +898,21 @@ def run_backtest(
                                 and cand_stop > prev_close
                             ):
                                 dynamic_stop_level = float(cand_stop)
-                    if pos == LONG and dynamic_stop_level > eff_stop:
-                        eff_stop = float(dynamic_stop_level)
-                        stop_reason = "trail"
-                    elif pos == SHORT and dynamic_stop_level < eff_stop:
-                        eff_stop = float(dynamic_stop_level)
-                        stop_reason = "trail"
+                    if risk.dynamic_trail_breakeven:
+                        lock_stop = (
+                            entry_price
+                            + pos * risk.dynamic_trail_lock_r * initial_risk
+                        )
+                        if pos == LONG and lock_stop > dynamic_stop_level:
+                            dynamic_stop_level = float(lock_stop)
+                        elif pos == SHORT and lock_stop < dynamic_stop_level:
+                            dynamic_stop_level = float(lock_stop)
+                if pos == LONG and dynamic_stop_level > eff_stop:
+                    eff_stop = float(dynamic_stop_level)
+                    stop_reason = "trail"
+                elif pos == SHORT and dynamic_stop_level < eff_stop:
+                    eff_stop = float(dynamic_stop_level)
+                    stop_reason = "trail"
             # Persist the exact levels used on this bar. The initial stop/target
             # remain stop_price/initial_target_price; these paths are
             # diagnostics for the trade viewer and never feed back into

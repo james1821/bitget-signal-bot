@@ -244,3 +244,109 @@ def test_strategy_backtest_emits_trades_and_metadata_on_15m() -> None:
         trades["r_multiple"],
         trades["gross_r"] - trades["fees_r"] - trades["funding_r"],
     )
+
+
+def test_filter_and_exit_params_are_wired() -> None:
+    strategy = ClaudesSupandRes(
+        min_strength=6.0,
+        max_strength=17.0,
+        min_rr=1.75,
+        max_rr=3.0,
+        retarget_targets=0,
+        trail_buf_atr=1.0,
+        trail_breakeven=1,
+        trail_lock_r=0.1,
+    )
+    assert strategy.params["max_rr"] == 3.0
+    assert strategy.params["max_strength"] == 17.0
+    risk = strategy.risk_for_params(strategy.params)
+    assert risk.dynamic_trail_after_r == pytest.approx(1.0)
+    assert risk.dynamic_trail_breakeven is True
+    assert risk.dynamic_trail_lock_r == pytest.approx(0.1)
+
+
+def test_retarget_targets_false_leaves_dynamic_target_arrays_empty() -> None:
+    frame = _intraday_frame(1200, seed=19)
+    strategy = ClaudesSupandRes(retarget_targets=0)
+    sig = strategy.generate_signals(frame)
+    assert sig.dynamic_target_long.isna().all()
+    assert sig.dynamic_target_short.isna().all()
+
+
+def test_max_rr_and_max_strength_filters_remove_signals() -> None:
+    frame = _intraday_frame(3000, seed=17)
+    legacy = {"min_strength": 3.0, "min_rr": 1.5, "max_rr": 0.0, "trail_breakeven": 0}
+    base = ClaudesSupandRes(**legacy).generate_signals(frame)
+    assert int((base.position != 0).sum()) == 3
+
+    capped = ClaudesSupandRes(**{**legacy, "max_rr": 1.6}).generate_signals(frame)
+    idx = np.flatnonzero(capped.position.to_numpy() != 0)
+    assert len(idx) == 1
+    i = int(idx[0])
+    side = int(capped.position.iloc[i])
+    close = float(frame["close"].iloc[i])
+    stop = float(capped.stop_price.iloc[i])
+    target = float(capped.target_price.iloc[i])
+    rr = side * (target - close) / (side * (close - stop))
+    assert rr <= 1.6 + 1e-9
+
+    strength_capped = ClaudesSupandRes(**{**legacy, "max_strength": 10.0}).generate_signals(frame)
+    kept = np.flatnonzero(strength_capped.position.to_numpy() != 0)
+    assert len(kept) == 2
+    assert float(strength_capped.level_strength.iloc[kept].max()) <= 10.0
+
+
+def test_dynamic_trail_breakeven_floor_blocks_giveback_below_entry() -> None:
+    # Entry 100, stop 95 (risk 5). Bar 1 high 106 gives +1.2R, so the trail is
+    # active from bar 2. The zone-based candidate is 98 (below entry); with the
+    # breakeven floor the effective stop must be 100 (or 101 with lock_r=0.2).
+    frame = make_frame(
+        [100.0, 105.0, 100.0, 100.0, 100.0],
+        opens=[100.0, 100.0, 105.0, 100.0, 100.0],
+        highs=[101.0, 106.0, 106.0, 101.0, 101.0],
+        lows=[99.0, 99.0, 99.0, 94.0, 99.0],
+    )
+    n = len(frame)
+    stop = pd.Series([95.0] + [np.nan] * (n - 1))
+    target = pd.Series([200.0] + [np.nan] * (n - 1))
+    dyn_stop = pd.Series([np.nan, 98.0, 98.0, 98.0, np.nan])
+    sig = _pulse_signals(
+        n,
+        {0: LONG},
+        stop_price=stop,
+        target_price=target,
+        dynamic_stop_long=dyn_stop,
+        dynamic_stop_short=pd.Series([np.nan] * n),
+        dynamic_target_long=pd.Series([np.nan] * n),
+        dynamic_target_short=pd.Series([np.nan] * n),
+    )
+
+    def run(lock_r: float, breakeven: bool):
+        risk = RiskParams(
+            atr_n=1,
+            stop_atr=1.0,
+            take_profit_atr=0.0,
+            max_holding_bars=10,
+            signal_exit_enabled=False,
+            dynamic_trail_after_r=1.0,
+            dynamic_trail_breakeven=breakeven,
+            dynamic_trail_lock_r=lock_r,
+        )
+        return run_backtest(
+            frame, sig, risk=risk, costs=ZERO_COST, interval_ms=86_400_000, perp=False
+        ).trades.iloc[0]
+
+    without_floor = run(0.0, False)
+    assert without_floor["exit_reason"] == "trail"
+    assert without_floor["exit_price"] == pytest.approx(98.0)
+    assert without_floor["exit_ts"] == frame["ts"].iloc[3]
+
+    at_breakeven = run(0.0, True)
+    assert at_breakeven["exit_reason"] == "trail"
+    assert at_breakeven["exit_price"] == pytest.approx(100.0)
+    assert at_breakeven["exit_ts"] == frame["ts"].iloc[2]
+
+    locked = run(0.2, True)
+    assert locked["exit_reason"] == "trail"
+    assert locked["exit_price"] == pytest.approx(101.0)
+    assert locked["exit_ts"] == frame["ts"].iloc[2]

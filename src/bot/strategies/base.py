@@ -149,6 +149,10 @@ class RiskParams:
     dynamic_trail_after_r: float = 0.0
     # Target exits pay the maker fee and no slippage (resting take-profit order).
     target_maker_exit: bool = False
+    # Once the dynamic trail activates, optionally floor the stop at
+    # entry + dynamic_trail_lock_r * initial risk (0.0 = breakeven).
+    dynamic_trail_breakeven: bool = False
+    dynamic_trail_lock_r: float = 0.0
 
     def __post_init__(self) -> None:
         if self.stop_atr <= 0 or self.take_profit_atr < 0:
@@ -175,6 +179,7 @@ class RiskParams:
             ("risk_per_trade", self.risk_per_trade),
             ("maint_margin_pct", self.maint_margin_pct),
             ("dynamic_trail_after_r", self.dynamic_trail_after_r),
+            ("dynamic_trail_lock_r", self.dynamic_trail_lock_r),
         ):
             if not math.isfinite(value):
                 raise ValueError(f"{name} must be finite, got {value!r}")
@@ -198,6 +203,7 @@ class RiskParams:
             ("risk_per_trade", self.risk_per_trade),
             ("maint_margin_pct", self.maint_margin_pct),
             ("dynamic_trail_after_r", self.dynamic_trail_after_r),
+            ("dynamic_trail_lock_r", self.dynamic_trail_lock_r),
         ):
             if value < 0:
                 raise ValueError(f"{name} must be non-negative")
@@ -516,6 +522,8 @@ class Candidate:
             base += f"|lev={self.risk.leverage:g}"
         if self.risk.dynamic_trail_after_r > 0:
             base += f"|dyntrail={self.risk.dynamic_trail_after_r:g}"
+        if self.risk.dynamic_trail_breakeven:
+            base += f"|dyntrail_be={self.risk.dynamic_trail_lock_r:g}"
         if self.risk.target_maker_exit:
             base += "|tgtmaker"
         return base
